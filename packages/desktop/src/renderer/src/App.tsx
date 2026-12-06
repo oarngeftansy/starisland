@@ -191,11 +191,11 @@ export function App() {
                     type="button"
                     className="warroom-quick-launch"
                     disabled={creatingWarRoom}
-                    data-tooltip="选一个项目目录，1 秒拉起五部全权限 Swarm 作战群"
+                    data-tooltip="选一个项目目录，1 秒拉起五部全权限 Swarm 协作群"
                     onClick={() => void launchQuickWarRoom()}
                   >
                     <PlusIcon />
-                    <span>{creatingWarRoom ? '正在创建…' : '新建作战群'}</span>
+                    <span>{creatingWarRoom ? '正在创建…' : '新建协作群'}</span>
                   </button>
                   <button
                     type="button"

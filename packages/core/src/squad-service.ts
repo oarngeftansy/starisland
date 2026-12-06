@@ -275,7 +275,13 @@ export class SquadService {
 
   private forLeader(conversationId: string): SquadRun {
     const run = this.roster(conversationId)
-    if (!run || run.leaderConversationId !== conversationId || run.state !== 'running' || this.tasks.get(run.taskId).status !== 'running') throw new Rejection('squad-not-leader')
+    if (!run || run.leaderConversationId !== conversationId || this.tasks.get(run.taskId).status !== 'running') throw new Rejection('squad-not-leader')
+    if (run.state === 'paused') {
+      const resumed = this.announce(this.store.patchRun(run.id, { state: 'running' }))
+      this.tick()
+      return resumed
+    }
+    if (run.state !== 'running') throw new Rejection('squad-not-leader')
     return run
   }
   async dispatch(conversationId: string, memberId: string, instruction: string, capability: SquadWork['capability'], retryOf?: string): Promise<SquadWork> {

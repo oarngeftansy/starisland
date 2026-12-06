@@ -232,7 +232,7 @@ export class DiscussionService {
     const id = randomUUID()
     const at = this.now()
     const folderLabel = parsed.projectPaths[0]?.split(/[\\/]/).filter(Boolean).at(-1)
-    const title = parsed.title || (parsed.topic.trim() ? titleOf(parsed.topic) : folderLabel ? `# ${folderLabel}` : '敏捷作战群')
+    const title = parsed.title || (parsed.topic.trim() ? titleOf(parsed.topic) : folderLabel ? `# ${folderLabel}` : 'Swarm 协作群')
     const members = parsed.members.map((member) => ({ ...member, id: randomUUID(), conversationId: randomUUID() }))
     const chairId = members[parsed.chair]!.id
     const attachments = await this.resolveAttachments(parsed)
@@ -443,7 +443,7 @@ export class DiscussionService {
         this.db.prepare('DELETE FROM discussion_members WHERE id = ?').run(memberId)
         throw error
       }
-      this.notice(id, discussion.round, warroom ? `${member.name} 已加入作战群，随时可 @ 呼叫。` : `${member.name} 加入了讨论，下一轮开始发言。`)
+      this.notice(id, discussion.round, warroom ? `${member.name} 已加入协作群，随时可 @ 呼叫。` : `${member.name} 加入了讨论，下一轮开始发言。`)
       return this.announce(id)
     })
   }

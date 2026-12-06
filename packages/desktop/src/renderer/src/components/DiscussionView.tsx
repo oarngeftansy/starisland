@@ -559,7 +559,7 @@ function WarRoomFeed({ discussion, posts, onQuickMention }: { discussion: Discus
   if (posts.length === 0) {
     return (
       <div className="warroom-empty">
-        <div className="warroom-empty-badge">⚡ 敏捷作战群 · 全权限直连工作区</div>
+        <div className="warroom-empty-badge">Swarm 协作群 · 全权限直连工作区</div>
         <h3>{discussion.title}</h3>
         <p className="muted">
           直接发消息由主理人 <b>{chair?.name ?? 'Carbon'}</b> 接手统筹；输入或点击下方 <code>@成员</code> 可同时点名多位专家直接改代码、出界面、跑验收，随时插话纠偏。

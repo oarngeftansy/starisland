@@ -52,9 +52,9 @@ export function discussionTurns(format: DiscussionFormat, count: number, rounds:
 
 export const DISCUSSION_FORMATS: Readonly<Record<DiscussionFormat, { label: string; description: string; flow: string }>> = localized(() => ({
   warroom: {
-    label: '敏捷作战群',
-    description: '全员全权限直连项目目录，@谁谁立刻动手改代码/验货，不@由主理人接话，随时可插话打断。',
-    flow: '自由对话 · @并发执行 · 随时插话纠偏'
+    label: 'Swarm 协作群',
+    description: '全员全权限直连项目目录，@谁谁立刻动手改代码/验货，支持成员间自主 @ 接力，随时可插话打断。',
+    flow: '自由对话 · Swarm 自主接力 · 随时插话纠偏'
   },
   roundtable: { label: t('discussionFormats.roundtable'), description: t('discussionFormats.roundtableDescription'), flow: t('discussionFormats.roundtableFlow') },
   review: { label: t('discussionFormats.review'), description: t('discussionFormats.reviewDescription'), flow: t('discussionFormats.reviewFlow') },
