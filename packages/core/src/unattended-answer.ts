@@ -4,15 +4,15 @@ import { antumiReadTools } from './agent-command'
 import { readOnlyCommand } from './command-rules'
 
 export const UNATTENDED_DENIAL = '这是无人值守运行，当前模式不允许这一步，已自动拒绝。换一种在项目内完成的做法；做不到就跳过，并在最后的总结里写清楚需要我做什么。'
-export const READ_ONLY_PLAN_DENIAL = '这是只读的自动分析，不会执行计划，已自动拒绝。把结论和方案写进最后的报告，后续执行由 Antumi 另行安排。'
+export const READ_ONLY_PLAN_DENIAL = '这是只读的自动分析，不会执行计划，已自动拒绝。把结论和方案写进最后的报告，后续执行由 Starisland 另行安排。'
 export const READ_ONLY_DENIAL = '这条自动分析会话只会放行能确认只读的操作。管道和组合命令的每一段都要通过检查。这次无法确认整条命令只读，已自动拒绝。请拆开命令，或先读取原始结果，再用已允许的工具筛选。'
 // Tools that only read, by the names the agents give them (Claude's, and ACP's kinds).
 const READ_TOOLS = new Set(['Read', 'Glob', 'Grep', 'LS', 'WebFetch', 'WebSearch', 'read', 'search', 'fetch', 'think'])
 
 // What a run nobody watches lets through when it may read: a tool that only reads, a command that
 // changes nothing (judged by its full text: an approval's title holds only its first line), the
-// user's MCP tools, which a run that only reads is given only the read-only ones of, and Antumi's
-// own that ask the user nothing anywhere (a planning Claude still asks for them). Antumi's that act
+// user's MCP tools, which a run that only reads is given only the read-only ones of, and Starisland's
+// own that ask the user nothing anywhere (a planning Claude still asks for them). Starisland's that act
 // on a browser page or a terminal are not among them.
 function onlyReads(item: Extract<ChatItem, { kind: 'approval' }>, command: string | null): boolean {
   if (isCommandTool(item.tool)) return command !== null && readOnlyCommand(command)
@@ -25,7 +25,7 @@ function onlyReads(item: Extract<ChatItem, { kind: 'approval' }>, command: strin
 export const UNATTENDED_QUESTION_WAIT_MS = 10 * 60_000
 export const UNATTENDED_QUESTION = '这是无人值守运行，等了 10 分钟没有人回答这个问题。按最合理的假设继续，并在最后的总结里写明你做了哪些假设。'
 
-// What Antumi answers for the user in a run nobody watches, so the run never waits on them for
+// What Starisland answers for the user in a run nobody watches, so the run never waits on them for
 // long: a question goes unanswered (once it has waited, see ConversationService), with word to
 // assume and go on; a plan is approved, as a scheduled run
 // approves the one it finds; anything else is allowed where the run allows everything, and denied
@@ -54,7 +54,7 @@ function refusal(item: Extract<ChatItem, { kind: 'approval' }>, message: string)
 
 export const CHANNEL_DENIAL = '这一步不允许：你在聊天平台上回答别人的提问，只能用给出的工具读取项目。用已有的工具继续；做不到就直接说明查不到什么。'
 
-// What Antumi answers for an agent locked down for a chat platform's asker: no, to everything, at
+// What Starisland answers for an agent locked down for a chat platform's asker: no, to everything, at
 // once. Nobody there may grant it, and the user is not asked on a stranger's behalf; a question
 // gets the same answer, so the agent says what it could not settle rather than wait.
 export function channelAnswer(item: ChatItem): ChatAnswer | null {

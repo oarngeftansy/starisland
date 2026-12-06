@@ -18,7 +18,7 @@ export const FREED_ATTACHMENT_GRACE_MS = 60 * 60_000
 const STORE_IDS = [ATTACHMENT_ID_PATTERN, DISCUSSION_TEXT_ID_PATTERN]
 const MENTION = new RegExp(STORE_IDS.map((pattern) => pattern.source.slice(1, -1)).join('|'), 'g')
 const EXTENSIONS = ['.png', '.jpg', '.gif', '.webp', '.discussion-text']
-// A conversation's folder also holds a workspace Antumi made and MCP configs: only its logs are read.
+// A conversation's folder also holds a workspace Starisland made and MCP configs: only its logs are read.
 const LOG_FOLDERS = ['stages', 'wire', 'handoffs']
 
 export type AttachmentUsage = { files: number; bytes: number; unusedFiles: number; unusedBytes: number }

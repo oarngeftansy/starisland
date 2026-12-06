@@ -187,7 +187,7 @@ ipcMain.handle('antumi:close-behavior-set', async (event, behavior: unknown) => 
   sendCloseBehavior(closeBehavior)
   return { supported: isTrayActive(), behavior: closeBehavior }
 })
-// The OS keeps the setting, so it is read back each time: turning Antumi off in Task Manager or
+// The OS keeps the setting, so it is read back each time: turning Starisland off in Task Manager or
 // System Settings shows. Unpackaged, the executable is Electron itself and is never registered.
 function loginItemState(): LoginItemState {
   if (!supportsLoginItem(process.platform) || !app.isPackaged) return { supported: false, enabled: false }
@@ -291,7 +291,7 @@ function createWindow(): void {
     title: 'Starisland',
     titleBarStyle: insetTitleBar ? 'hidden' : 'default',
     trafficLightPosition: insetTitleBar ? TRAFFIC_LIGHTS : undefined,
-    // Elsewhere the frame stays the system's, without Electron's stock menu bar: Antumi has no menu
+    // Elsewhere the frame stays the system's, without Electron's stock menu bar: Starisland has no menu
     // of its own, and Alt still shows that one.
     autoHideMenuBar: !insetTitleBar,
     show: false,
@@ -638,7 +638,7 @@ ipcMain.handle('antumi:backend-location-set', async (_event, location: unknown) 
 ipcMain.handle('antumi:put-dropped', async (_event, local: unknown) => {
   if (typeof local !== 'string' || !isAbsolute(local)) return { error: uiText('Invalid file path', '文件路径无效') }
   const files = backend.files()
-  if (!files) return { error: uiText('Antumi reads the files of this computer itself', 'Antumi 能直接读到这台电脑上的文件') }
+  if (!files) return { error: uiText('Starisland reads the files of this computer itself', 'Starisland 能直接读到这台电脑上的文件') }
   const done = await files.put(local, 'drops')
   if (done.kind === 'ok') return { path: done.path }
   if (done.kind === 'too-large') return { error: uiText('Over 100 MB, too large to put on the server', '超过 100 MB，不能放到服务器上') }
@@ -658,8 +658,8 @@ function picked(window: BrowserWindow | null, path: string | undefined): string 
   const named = backend.toBackendPath(path)
   if (named) return named
   const message = backend.files()
-    ? uiText('Antumi runs on another machine, which cannot reach the files of this computer', 'Antumi 运行在另一台机器上，访问不到这台电脑上的文件')
-    : uiText('This place cannot be reached from the WSL distro Antumi runs in', '运行 Antumi 的 WSL 发行版访问不到这个位置')
+    ? uiText('Starisland runs on another machine, which cannot reach the files of this computer', 'Starisland 运行在另一台机器上，访问不到这台电脑上的文件')
+    : uiText('This place cannot be reached from the WSL distro Starisland runs in', '运行 Starisland 的 WSL 发行版访问不到这个位置')
   const options = { type: 'warning' as const, message, detail: path }
   if (window && !window.isDestroyed()) dialog.showMessageBoxSync(window, options)
   else dialog.showMessageBoxSync(options)
@@ -975,7 +975,7 @@ ipcMain.handle('antumi:desktop-pet-action', (event, action: unknown) => {
   else deliver()
 })
 
-// Newer Antumi releases on GitHub. Only a packaged app looks, unless ANTUMI_UPDATE_API points it at
+// Newer Starisland releases on GitHub. Only a packaged app looks, unless ANTUMI_UPDATE_API points it at
 // a stand-in for GitHub's API (to try an update by hand). On macOS the app replaces its own bundle;
 // elsewhere the user downloads the installer.
 // Custom Starisland build disables upstream GitHub auto-replacement unless explicitly pointed via ANTUMI_UPDATE_API.
@@ -994,7 +994,7 @@ const updater = updateApi ? new AppUpdater({
     if (!app.isPackaged) return 'not-packaged'
     if (process.platform === 'darwin') return swapBlocked(bundleOf(app.getPath('exe')))
     // Only an app the NSIS installer put there can be updated by running the next one.
-    if (process.platform === 'win32') return (await exists(join(dirname(app.getPath('exe')), 'Uninstall Antumi.exe'))) ? null : 'not-installed'
+    if (process.platform === 'win32') return (await exists(join(dirname(app.getPath('exe')), 'Uninstall Starisland.exe'))) ? null : 'not-installed'
     if (process.platform === 'linux') return appImageBlocked(process.env.APPIMAGE)
     return 'unsupported'
   },
@@ -1013,7 +1013,7 @@ const updater = updateApi ? new AppUpdater({
   publish: (state) => mainWindow?.webContents.send('antumi:update', state)
 }) : null
 
-// Windows will not overwrite an exe that runs, and daemon and core run as Antumi.exe from the
+// Windows will not overwrite an exe that runs, and daemon and core run as Starisland.exe from the
 // install folder, so both must exit before the installer starts.
 // The installer then runs silently into the same folder (--updated keeps it an update) and starts
 // the new version when done (--force-run).

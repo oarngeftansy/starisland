@@ -346,7 +346,7 @@ export class GitLabClient implements PullRequestHost, GitLabRemotes {
     if (this.now() < (this.limitedUntil.get(credential.token) ?? 0)) return null
     try {
       const response = await this.fetch(`${credential.origin}/api/v4/projects/${projectId(repo)}/jobs/${jobId}/trace`, {
-        method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS), headers: { authorization: `Bearer ${credential.token}`, 'user-agent': 'Antumi' }
+        method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS), headers: { authorization: `Bearer ${credential.token}`, 'user-agent': 'Starisland' }
       })
       this.noteRateLimit(credential, response)
       let log: Response = response
@@ -354,7 +354,7 @@ export class GitLabClient implements PullRequestHost, GitLabRemotes {
         await response.body?.cancel()
         const location = archivedLog(response, credential.origin)
         if (!location) return null
-        log = await this.fetch(location, { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS), headers: { 'user-agent': 'Antumi' } })
+        log = await this.fetch(location, { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS), headers: { 'user-agent': 'Starisland' } })
       }
       if (!log.ok || !log.body) { await log.body?.cancel(); return null }
       return gitlabLogTail(await readTail(log.body, MAX_LOG_BYTES), lines) || null
@@ -478,7 +478,7 @@ export class GitLabClient implements PullRequestHost, GitLabRemotes {
     try {
       response = await this.fetch(`${credential.origin}/api/v4${path}`, {
         method, redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS),
-        headers: { accept: 'application/json', authorization: `Bearer ${credential.token}`, 'user-agent': 'Antumi', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+        headers: { accept: 'application/json', authorization: `Bearer ${credential.token}`, 'user-agent': 'Starisland', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) })
       })
     } catch (error) {

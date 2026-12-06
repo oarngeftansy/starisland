@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { AgentKind } from './agent'
 import { knowledgeBaseKind, type KnowledgeBase } from './knowledge'
 
-// Agent Skills: folders of SKILL.md that Antumi installs once, from git repositories pinned to a
+// Agent Skills: folders of SKILL.md that Starisland installs once, from git repositories pinned to a
 // commit, and hands to whichever agent it starts. Names follow the Agent Skills spec: lowercase,
 // digits and hyphens, the same as the skill's folder.
 const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/
@@ -39,7 +39,7 @@ export const SkillRepo = z.object({
 })
 export type SkillRepo = z.infer<typeof SkillRepo>
 
-// The user's own skills in a folder an agent loads by itself, outside Antumi's library: shown, never
+// The user's own skills in a folder an agent loads by itself, outside Starisland's library: shown, never
 // changed. agents: those that load the folder. A name is the frontmatter's, else the folder's.
 export const LocalSkill = z.object({ name: z.string(), description: z.string(), dir: z.string() })
 export type LocalSkill = z.infer<typeof LocalSkill>
@@ -56,11 +56,11 @@ export type SkillChange = z.infer<typeof SkillChange>
 export const SkillUpdateCheck = z.object({ id: SkillRepoId, current: CommitSha, latest: CommitSha, behind: z.number().int().nonnegative(), skills: z.array(SkillEntry), changes: z.array(SkillChange).optional() })
 export type SkillUpdateCheck = z.infer<typeof SkillUpdateCheck>
 
-// A repository Antumi suggests, with what the user should know before installing third-party code.
+// A repository Starisland suggests, with what the user should know before installing third-party code.
 export const RecommendedSkillRepo = z.object({ url: z.string(), name: z.string(), description: z.string(), license: z.string(), homepage: z.string(), skills: z.array(SkillName) })
 export type RecommendedSkillRepo = z.infer<typeof RecommendedSkillRepo>
 
-// One hit from the skills.sh registry, grouped to the GitHub repository it lives in: Antumi still
+// One hit from the skills.sh registry, grouped to the GitHub repository it lives in: Starisland still
 // installs the whole repository at url, so several matched skills in one repo are a single row.
 // installs is that registry's popularity, for ordering and for the user to judge a third party by.
 export const SkillSearchResult = z.object({ url: z.string(), source: z.string(), skills: z.array(z.string()), installs: z.number().int().nonnegative() })

@@ -18,7 +18,7 @@ export const SOURCE_RUN_EVENT = {
   questionUndelivered: 'question-undelivered',
   questionHeld: 'question-held',
   questionCancelled: 'question-cancelled',
-  // After the handover: the issue as it was handed over (again, with a reason, when Antumi wrote its
+  // After the handover: the issue as it was handed over (again, with a reason, when Starisland wrote its
   // status, it was finished by no one else, or handed on), then what became of it.
   handoffFacts: 'handoff-facts',
   // Sent back to the user (from and to which status), and the round of rework that starts; sent

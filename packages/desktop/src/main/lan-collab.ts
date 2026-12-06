@@ -319,7 +319,7 @@ function renderLanBridgeScript(protocolVersion: number, appVersion: string): str
         wsUrl: proto + '//' + location.host + '/lan-rpc'
       };
     },
-    // Tells Antumi's renderer that files live on the host machine so folder pickers use Core's remote folder dialog!
+    // Tells Starisland's renderer that files live on the host machine so folder pickers use Core's remote folder dialog!
     backendAccess: async () => ({
       where: { kind: 'ssh', host: location.host },
       filesHere: false
@@ -848,7 +848,7 @@ export class LanCollabHost {
       return
     }
 
-    // Authenticated: serve the exact built Antumi renderer static bundle!
+    // Authenticated: serve the exact built Starisland renderer static bundle!
     const rootDir = resolve(this.options.rendererDir)
     const relReq = pathname === '/' ? 'index.html' : normalize(pathname).replace(/^[/\\]+/, '')
     const fullPath = resolve(rootDir, relReq)

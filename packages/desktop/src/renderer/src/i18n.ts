@@ -17,7 +17,7 @@ export function setLocale(locale: UiLocale): void {
 
 function brandText(raw: string): string {
   return raw
-    .replaceAll('Antumi', 'Starisland')
+    .replaceAll('Starisland', 'Starisland')
     .replaceAll('桌面宠物', '星岛灵核')
     .replaceAll('桌宠', '星岛灵核')
     .replaceAll('小蚂蚁', '星岛灵核')

@@ -2,7 +2,7 @@ import type { AgentDescriptor } from './agent-descriptor'
 
 // Google's Antigravity runs over either agy's native ACP (default, accept-edits, auto, plan, plus
 // process-level --dangerously-skip-permissions for bypass) or the standalone Antigravity ACP server
-// (default, auto_edit, yolo). Read-only stages stay locked in default (ask) mode while Antumi
+// (default, auto_edit, yolo). Read-only stages stay locked in default (ask) mode while Starisland
 // automatically denies file-write permission requests over ACP.
 export const antigravity: AgentDescriptor = {
   translations: { en: {
@@ -14,11 +14,11 @@ export const antigravity: AgentDescriptor = {
       bypass: { label: 'Allow everything', description: 'Run every tool without asking' }
     },
     environment: {
-      role: "Runs Google's Antigravity ACP server (the one behind its Zed and JetBrains extensions), which Antumi downloads into its own folder. Neither agy nor the Antigravity editor is needed.",
+      role: "Runs Google's Antigravity ACP server (the one behind its Zed and JetBrains extensions), which Starisland downloads into its own folder. Neither agy nor the Antigravity editor is needed.",
       install: 'Download the Antigravity ACP server from Settings → Local agents',
       signIn: 'Your first chat opens the Google sign-in page in the browser',
       outdated: { status: 'Upgrade agy for ACP support', hint: '; use an agy version that supports ACP, or switch to Standalone ACP Server' },
-      missing: { status: 'Not downloaded', hint: "Antumi runs Antigravity through Google's Antigravity ACP server, which it downloads first (110–340 MB). Neither agy nor the Antigravity editor is needed." }
+      missing: { status: 'Not downloaded', hint: "Starisland runs Antigravity through Google's Antigravity ACP server, which it downloads first (110–340 MB). Neither agy nor the Antigravity editor is needed." }
     },
     backendNames: { 'agy-cli': 'agy native ACP', 'managed-acp': 'Standalone ACP Server' },
     usageWhere: 'Send /usage in an Antigravity chat'
@@ -49,14 +49,14 @@ export const antigravity: AgentDescriptor = {
   // Signed in with a personal account, its file tools refuse anything outside its cwd.
   primaryOnlyFiles: true,
   // managedSteer: agy-cli supports it; managed-acp 1.4.1 reports steerable: false.
-  // agy-cli uses replyPlan in Antumi so squad leader planning and plan cards work seamlessly.
+  // agy-cli uses replyPlan in Starisland so squad leader planning and plan cards work seamlessly.
   capabilities: { squadPlanning: true, managedSteer: true, unattended: true, bypass: true, autoMode: true, pathMentions: false, optionsWhileBusy: false, skills: false, userMcp: true, modelProviders: ['gemini'], accounts: true },
   environment: {
-    role: '聊天界面运行 Google 的 Antigravity ACP 服务（Zed、JetBrains 扩展用的同一个），由 Antumi 下载到自己的目录；不需要 agy 或 Antigravity 编辑器。',
+    role: '聊天界面运行 Google 的 Antigravity ACP 服务（Zed、JetBrains 扩展用的同一个），由 Starisland 下载到自己的目录；不需要 agy 或 Antigravity 编辑器。',
     install: '在 设置 → 外部智能体 里下载 Antigravity ACP 服务',
     signIn: '第一次对话时会在浏览器打开 Google 登录页',
     outdated: { status: '需要升级 agy 以支持 ACP', hint: '，并使用支持 ACP 的 agy 版本，或切换为独立 ACP Server' },
-    missing: { status: '未下载', hint: 'Antumi 通过 Google 的 Antigravity ACP 服务运行 Antigravity，需要先下载它（110–340 MB）；不需要 agy 或 Antigravity 编辑器。' }
+    missing: { status: '未下载', hint: 'Starisland 通过 Google 的 Antigravity ACP 服务运行 Antigravity，需要先下载它（110–340 MB）；不需要 agy 或 Antigravity 编辑器。' }
   },
   usageWhere: '在 Antigravity 会话里发送 /usage 查看'
 }

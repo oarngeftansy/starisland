@@ -113,7 +113,7 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, confi
   let closing = false
 
   const registry = new TabRegistry(() => server?.emit({ event: 'tabs', tabs: registry.list() }))
-  const downloads = new BrowserDownloads(path.join(app.getPath('downloads'), 'Antumi'), (downloads) => server?.emit({ event: 'downloads', downloads }), remote?.mirror ?? null)
+  const downloads = new BrowserDownloads(path.join(app.getPath('downloads'), 'Starisland'), (downloads) => server?.emit({ event: 'downloads', downloads }), remote?.mirror ?? null)
   const tabOf = (webContentsId: number) => registry.all().find((tab) => views.get(tab.id)?.webContents.id === webContentsId) ?? null
   const onDownload = (_event: Event, item: DownloadItem, contents: WebContents) => {
     const tab = tabOf(contents.id)

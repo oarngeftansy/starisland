@@ -73,10 +73,10 @@ export class ModelProviderStore {
     try {
       const raw = await readJsonIfExists(this.file)
       const parsed = raw === undefined ? null : SavedFile.safeParse(raw)
-      if (parsed && !parsed.success) console.error(`[antumi-core] ${this.file} is not a list of model providers; ignoring it until one is saved`)
+      if (parsed && !parsed.success) console.error(`[starisland-core] ${this.file} is not a list of model providers; ignoring it until one is saved`)
       this.providers = parsed?.success ? parsed.data.providers : []
     } catch (error) {
-      console.error(`[antumi-core] cannot read ${this.file}:`, error instanceof Error ? error.message : error)
+      console.error(`[starisland-core] cannot read ${this.file}:`, error instanceof Error ? error.message : error)
       this.providers = []
     }
     // Keys an edit wrote but never got to name, or failed to drop.

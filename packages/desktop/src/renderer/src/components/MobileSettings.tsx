@@ -14,7 +14,7 @@ import { CopyButton } from './CopyButton'
 import { Segmented, SettingsGroup, SettingsRow, Toggle } from './SettingsControls'
 import { BellIcon, DownloadIcon, GlobeIcon, PhoneIcon } from './icons'
 
-// 设置 → 手机 (docs/MOBILE.md): connection methods, with device pairing shared by Antumi Mobile.
+// 设置 → 手机 (docs/MOBILE.md): connection methods, with device pairing shared by Starisland Mobile.
 
 export function useMobileSupported(): boolean {
   return useCore((s) => s.rpc?.features.some((feature) => feature === 'mobile' || feature === 'wechat-remote') ?? false)

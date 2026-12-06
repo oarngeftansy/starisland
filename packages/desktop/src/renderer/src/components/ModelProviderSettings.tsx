@@ -615,7 +615,7 @@ function ProviderRow({ provider, probe, onProbe, onEdit }: { provider: ModelProv
 }
 
 // Third-party coding plans an agent can be started on in place of its own account. Nothing goes into
-// the agents' own configuration; the key stays in Antumi's credentials.
+// the agents' own configuration; the key stays in Starisland's credentials.
 export function ModelProviderSettings() {
   const connected = useCore((s) => s.connection === 'connected')
   const providers = useCore((s) => s.modelProviders)

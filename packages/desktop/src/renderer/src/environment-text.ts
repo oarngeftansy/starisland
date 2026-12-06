@@ -9,7 +9,7 @@ export function toolLabel(tool: EnvironmentTool): string {
 // The platform picks the package manager.
 export const GIT_INSTALL_HINT = () => window.antumi?.platform === 'darwin' ? 'xcode-select --install' : t('environmentText.installGitWithYourSystemPackageManager')
 
-// Every agent Antumi runs, as a sentence names them: "A、B 或 C".
+// Every agent Starisland runs, as a sentence names them: "A、B 或 C".
 export function agentNames(): string {
   const labels = AGENT_KINDS.map(agentLabel)
   return labels.length > 1 ? t('environmentText.or', { value1: labels.slice(0, -1).join('、'), value2: labels.at(-1) }) : labels.join('')

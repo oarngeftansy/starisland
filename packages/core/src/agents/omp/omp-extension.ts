@@ -27,7 +27,7 @@ const READ_TOOLS = ['read', 'grep', 'glob', 'find', 'ls', 'ast_grep', 'ask', 'th
 const READ_COMMANDS = ['ls', 'cat', 'head', 'tail', 'wc', 'pwd', 'rg', 'grep', 'tree', 'file', 'stat', 'which', 'du', 'df']
 const GIT_READS = ['log', 'diff', 'show', 'status', 'blame', 'rev-parse', 'ls-files', 'grep', 'branch']
 
-// Antumi's extension for omp, which asks nothing itself: it holds Antumi's modes, refusing in plan
+// Starisland's extension for omp, which asks nothing itself: it holds Starisland's modes, refusing in plan
 // and readOnly what would change anything, and in ask asking the user (ctx.ui.select, which omp's
 // ACP sends as a form shaped as its own approvals). Plain JavaScript omp loads with --extension:
 // no build step, no imports beyond Node's own.
@@ -86,12 +86,12 @@ function refusal(name, input) {
   const files = EDIT_TOOLS.has(name) ? targets(name, input) : []
   const paths = (files ?? []).filter((target) => !scheme(target)).map((target) => path.resolve(process.cwd(), target))
   const fenced = paths.find((file) => (config.noEdit || []).some((dir) => inside(file, dir)))
-  if (fenced) return { reason: fenced + ' 在只读文件夹里，不能修改（Antumi）' }
+  if (fenced) return { reason: fenced + ' 在只读文件夹里，不能修改（Starisland）' }
   if (mode === 'bypass') return null
   if (mode === 'acceptEdits') {
-    if (files === null) return { reason: '看不出 ' + name + ' 要改哪些文件，自动模式下不能运行（Antumi）' }
+    if (files === null) return { reason: '看不出 ' + name + ' 要改哪些文件，自动模式下不能运行（Starisland）' }
     const outside = paths.find((file) => ![process.cwd(), ...(config.workDirs || [])].some((dir) => inside(file, dir)))
-    return outside ? { reason: outside + ' 在项目外，自动模式下不能修改（Antumi）' } : null
+    return outside ? { reason: outside + ' 在项目外，自动模式下不能修改（Starisland）' } : null
   }
   if (READ_TOOLS.has(name) || (config.readTools || []).includes(name)) return null
   if (name === 'bash' && readOnlyCommand(input.command)) return null
@@ -99,7 +99,7 @@ function refusal(name, input) {
   if (mode === 'ask') return { ask: true }
   const where = mode === 'plan' ? '规划模式' : '只读模式'
   const what = name === 'bash' ? '这条命令（只允许不带管道、重定向的只读命令）' : name
-  return { reason: where + '下不能运行' + what + '：只读代码、搜索文件，不要修改任何东西（Antumi）' }
+  return { reason: where + '下不能运行' + what + '：只读代码、搜索文件，不要修改任何东西（Starisland）' }
 }
 
 // What the approval says beyond the tool: the command, the files, or the arguments.
@@ -111,7 +111,7 @@ function summary(name, input) {
   return text.length > 2000 ? text.slice(0, 2000) + '…' : text
 }
 
-// The same choices omp's own approvals offer, so one reading in Antumi serves both.
+// The same choices omp's own approvals offer, so one reading in Starisland serves both.
 async function asked(ctx, name, input) {
   if (granted.has(name)) return true
   const session = 'Approve ' + name + ' for this session'
@@ -122,7 +122,7 @@ async function asked(ctx, name, input) {
 
 export default function antumi(pi) {
   pi.registerCommand(${JSON.stringify(OMP_MODE_COMMAND)}, {
-    description: 'Antumi: switch permission mode',
+    description: 'Starisland: switch permission mode',
     handler: async (args) => {
       const next = String(args || '').trim()
       if (!MODES.has(next)) throw new Error('unknown mode: ' + next)
@@ -134,7 +134,7 @@ export default function antumi(pi) {
     const input = event.input || {}
     const refused = refusal(name, input)
     if (!refused) return undefined
-    if (refused.ask) return (ctx && ctx.ui && await asked(ctx, name, input)) ? undefined : { block: true, reason: '用户拒绝了这次调用（Antumi）' }
+    if (refused.ask) return (ctx && ctx.ui && await asked(ctx, name, input)) ? undefined : { block: true, reason: '用户拒绝了这次调用（Starisland）' }
     return { block: true, reason: refused.reason }
   })
   if (config.readyFile) fs.writeFileSync(config.readyFile, 'ready')

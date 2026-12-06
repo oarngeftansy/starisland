@@ -13,7 +13,7 @@ export const HandoffFacts = z.object({
   ownership: SourceOwnership,
   assigneeIds: z.array(z.string().max(500)).max(50),
   at: z.number(),
-  // Antumi's latest write of the issue's status as the baseline was read (SourceWriteback.lastStatusWrite):
+  // Starisland's latest write of the issue's status as the baseline was read (SourceWriteback.lastStatusWrite):
   // one landing since makes the baseline read again. Absent on older records.
   write: z.string().max(200).optional()
 })
@@ -53,7 +53,7 @@ export type ReworkInput = {
   handbacks: PullHandbacks
   // The source counts an issue shared with others as the user's.
   sharedCounts: boolean
-  // The status Antumi's own latest write left the issue at: never someone else finishing it.
+  // The status Starisland's own latest write left the issue at: never someone else finishing it.
   own?: string | null
 }
 
@@ -67,7 +67,7 @@ export type ReworkVerdict =
   | { kind: 'accept'; cause: 'done'; status: string; assignee: string }
   | { kind: 'accept'; cause: 'merged' }
   // The issue as it is now becomes what the task is judged against: finished but not by someone
-  // else (the user, or Antumi's own write), or handed on to someone else.
+  // else (the user, or Starisland's own write), or handed on to someone else.
   | { kind: 'rebase'; cause: 'finished' | 'reassigned' }
   // Merged while the issue says the work is not checked yet: told, and followed on.
   | { kind: 'merged'; keys: string[] }
@@ -106,7 +106,7 @@ export function decide({ handoff, now, last, pulls, merged, cycle, handbacks, sh
     const ours = !!own && after.status === own
     if (after.statusCategory === 'done') {
       // Into a finished status: someone else's doing only once it is in their hands, and not where
-      // Antumi's own write put it. Otherwise it is handed over again, and judged from there.
+      // Starisland's own write put it. Otherwise it is handed over again, and judged from there.
       if (before.statusCategory !== 'done') return after.ownership === 'other' && !ours ? accepted(after, now) : { kind: 'rebase', cause: 'finished' }
       if (!sameStatus(before, after)) return ours ? { kind: 'rebase', cause: 'finished' } : accepted(after, now)
     }

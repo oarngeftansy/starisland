@@ -83,7 +83,7 @@ export class UsageAutomation {
   tick(): Promise<void> {
     if (this.stopped) return Promise.resolve()
     if (this.ticking) return this.ticking
-    this.ticking = this.pass().catch((error: unknown) => console.error('[antumi-core] quota automation:', error instanceof Error ? error.message : String(error)))
+    this.ticking = this.pass().catch((error: unknown) => console.error('[starisland-core] quota automation:', error instanceof Error ? error.message : String(error)))
       .finally(() => { this.ticking = null })
     return this.ticking
   }
@@ -215,7 +215,7 @@ export class UsageAutomation {
           await this.deps.refresh(policy.agent, policy.account)
           action.state = 'completed'; action.detail = 'completed'; this.save(action)
         } catch (error) { action.state = error instanceof WarmupUncertain ? 'pending' : 'failed'; action.detail = error instanceof Error ? error.message : 'warmup failed'; this.save(action) }
-      }).catch((error: unknown) => console.error('[antumi-core] quota automation account:', error instanceof Error ? error.message : String(error)))
+      }).catch((error: unknown) => console.error('[starisland-core] quota automation account:', error instanceof Error ? error.message : String(error)))
     }
     this.db.prepare("DELETE FROM usage_automation_log WHERE at < ? AND json_extract(data,'$.state') != 'pending' AND id NOT IN (SELECT id FROM usage_automation_log ORDER BY at DESC LIMIT 30)").run(now - 90 * 24 * HOUR)
   }

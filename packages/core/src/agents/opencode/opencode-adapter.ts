@@ -45,7 +45,7 @@ export const opencode: AgentAdapter = {
   },
   createDriver: (stageId, options) => new OpenCodeAcp(stageId, options),
   // Extra projects and a vault it may write go in the ACP session's additionalDirectories, and
-  // Antumi's MCP servers in its mcpServers (AcpDriver); the rest rides in its config.
+  // Starisland's MCP servers in its mcpServers (AcpDriver); the rest rides in its config.
   command: (launch) => ({
     command: 'opencode',
     args: ['acp'],
@@ -57,7 +57,7 @@ export const opencode: AgentAdapter = {
   }),
   providerModels: opencodeProviderModels,
   permissionModes: Object.keys(OPENCODE_MODES),
-  // Antumi sets the mode over ACP, so a stage always starts in one OpenCode has.
+  // Starisland sets the mode over ACP, so a stage always starts in one OpenCode has.
   fallbackMode: 'ask',
   // A session belongs to its folder: loading it from another is refused. Its ACP forks a session
   // whole (session/fork), with no point to stop at; its own API takes one back to any message, the
@@ -65,14 +65,14 @@ export const opencode: AgentAdapter = {
   session: { preassignedId: false, folderBound: true, nativeFork: 'latest', rewind: { messages: 'any', files: true, outside: opencodeRewind } },
   // It starts a server of its own and loads its providers' models before it answers.
   startTimeoutMs: 60_000,
-  // Its agents allow every tool unless the user's config says otherwise, Antumi's terminal tools
-  // among them, so Antumi asks in the chat.
+  // Its agents allow every tool unless the user's config says otherwise, Starisland's terminal tools
+  // among them, so Starisland asks in the chat.
   mcpApproval: 'antumi',
   mcpToolName: opencodeMcpToolName,
   catalog: opencodeCatalog,
   detect: detectOpenCode,
   installation: opencodeInstallation,
-  // Antumi's server rides in its config, where OpenCode loads it beside the session, not before
+  // Starisland's server rides in its config, where OpenCode loads it beside the session, not before
   // the session opens as one given in session/new: a first message sent before it has listed the
   // tools goes without them. So the stage waits for that.
   launch: {
@@ -83,7 +83,7 @@ export const opencode: AgentAdapter = {
       return { command }
     },
     ready: async (stage) => {
-      if (!await mcpReadyWithin(readyFile(stage), MCP_WAIT_MS)) throw new Rejection('opencode-mcp-unavailable', 'OpenCode 未能加载 Antumi MCP，请检查 OpenCode 配置后重试')
+      if (!await mcpReadyWithin(readyFile(stage), MCP_WAIT_MS)) throw new Rejection('opencode-mcp-unavailable', 'OpenCode 未能加载 Starisland MCP，请检查 OpenCode 配置后重试')
       // Listed is not yet offered: it takes listed tools in after a 100ms debounce and a reload of
       // its catalog, under a second as measured on 2.1.1, and says nothing when it has. A turn that
       // still comes first has them from the next one.

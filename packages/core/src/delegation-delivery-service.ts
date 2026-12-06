@@ -54,7 +54,7 @@ export class DelegationDeliveryService {
       await new Promise<void>((resolve) => setImmediate(resolve))
       this.scheduled = false
       if (!this.closed) await this.advance()
-    }).catch((error: unknown) => console.error('[antumi-core] delegation delivery failed', error))
+    }).catch((error: unknown) => console.error('[starisland-core] delegation delivery failed', error))
   }
 
   status(id: string): Conversation['delegationDelivery'] {
@@ -113,7 +113,7 @@ export class DelegationDeliveryService {
     for (const parentId of parents) {
       if (this.closed) return
       try { await this.deliver(parentId, sources) } catch (error) {
-        console.error('[antumi-core] delegation delivery failed', parentId, error)
+        console.error('[starisland-core] delegation delivery failed', parentId, error)
       }
     }
   }

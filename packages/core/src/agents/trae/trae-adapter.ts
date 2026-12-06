@@ -22,7 +22,7 @@ export const trae: AgentAdapter = {
   // It offers session/fork over ACP, untried; a handoff gives the new session its own tools.
   session: { preassignedId: false, folderBound: true, nativeFork: 'none' },
   startTimeoutMs: 60_000,
-  // Auto and Full Access approve MCP calls themselves; Antumi keeps its terminal approval policy.
+  // Auto and Full Access approve MCP calls themselves; Starisland keeps its terminal approval policy.
   mcpApproval: 'antumi',
   catalog: traeCatalog,
   detect: detectTrae,

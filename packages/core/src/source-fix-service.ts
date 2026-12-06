@@ -49,7 +49,7 @@ type Deps = {
   // After the handover: whether the writes its status change asked for are done with, so the issue
   // is read as they left it.
   writebackSettled?(task: Task): boolean
-  // Antumi's latest write of the issue's status for the task, by a rule or by hand: whether it is
+  // Starisland's latest write of the issue's status for the task, by a rule or by hand: whether it is
   // still under way, a key that changes each time one lands, and the status it left (when sent).
   statusWrite?(task: Task): { pending: boolean; key: string; result: string | null } | null
   // The source's dry run and whether an issue shared with others counts as the user's.
@@ -153,7 +153,7 @@ export class SourceFixService {
   // Checked and created while the investigation waits on it, so whatever stops it comes back to the
   // agent to correct or report. One task per investigation, as one per issue.
   async create(run: InvestigationRun, proposal: SourceTaskProposal): Promise<Task> {
-    if (this.closed) throw new Rejection('source-fix-taken-over', 'Antumi 正在退出')
+    if (this.closed) throw new Rejection('source-fix-taken-over', 'Starisland 正在退出')
     if (this.creating.has(run.id)) throw new Rejection('source-already-imported', '正在为这个事项创建任务')
     this.creating.add(run.id)
     try { return await this.createClaimed(run, proposal) }
@@ -196,7 +196,7 @@ export class SourceFixService {
     const pass = async () => {
       do { this.rerun = false; await this.pass() } while (this.rerun && !this.closed)
     }
-    this.running = pass().catch((error: unknown) => console.error('[antumi-core] automatic source task failed:', error))
+    this.running = pass().catch((error: unknown) => console.error('[starisland-core] automatic source task failed:', error))
       .finally(() => {
         this.running = null
         // Asked for between the last pass and here, after the loop stopped looking.
@@ -230,7 +230,7 @@ export class SourceFixService {
       if (!run || allowed === false) { this.update(record, { state: 'handed-over', message: '自动处理已关闭或来源已变更' }); continue }
       if (allowed === null) continue
       if (RECONCILED.has(record.state) && (record.startFacts || record.startPending)) {
-        void this.check(record.id, run).catch((error: unknown) => console.error('[antumi-core] checking a task\'s issue failed:', error))
+        void this.check(record.id, run).catch((error: unknown) => console.error('[starisland-core] checking a task\'s issue failed:', error))
       }
       work.push(this.advance(record.id, run))
     }
@@ -399,7 +399,7 @@ export class SourceFixService {
   }
   private stopTask(id: string, task: Task): Promise<void> {
     const stopping: Promise<void> = (this.deps.stopTurn?.(task) ?? Promise.resolve())
-      .catch((error: unknown) => console.error('[antumi-core] stopping a task whose issue changed failed:', error))
+      .catch((error: unknown) => console.error('[starisland-core] stopping a task whose issue changed failed:', error))
       .finally(() => { if (this.stopping.get(id) === stopping) this.stopping.delete(id) })
     this.stopping.set(id, stopping)
     return stopping
@@ -410,7 +410,7 @@ export class SourceFixService {
     if (!questions || this.replying.has(id) || this.closed) return
     this.replying.add(id)
     try { await this.reply(id, questions) }
-    catch (error) { console.error('[antumi-core] waiting on a reply on the issue failed:', error) }
+    catch (error) { console.error('[starisland-core] waiting on a reply on the issue failed:', error) }
     finally { this.replying.delete(id) }
   }
   private async reply(id: string, questions: QuestionDesk): Promise<void> {
@@ -484,7 +484,7 @@ export class SourceFixService {
     if (this.observing.has(id) || this.closed) return
     this.observing.add(id)
     try { await this.observe(id) }
-    catch (error) { console.error('[antumi-core] looking at a handed-over task failed:', error) }
+    catch (error) { console.error('[starisland-core] looking at a handed-over task failed:', error) }
     finally { this.observing.delete(id) }
   }
   private async observe(id: string): Promise<void> {
@@ -515,7 +515,7 @@ export class SourceFixService {
     if (tracked) {
       // Read as the handover's writes left it, which may have moved it on or handed it to QA.
       if (!(this.deps.writebackSettled?.(task) ?? true) || write?.pending) return
-      // Antumi wrote the status since (a rule tried again, a move by hand): that is a handover too.
+      // Starisland wrote the status since (a rule tried again, a move by hand): that is a handover too.
       if (record.handoff && write && record.handoff.write !== write.key) {
         record = this.update(record, record.handoff.write === undefined ? { handoff: { ...record.handoff, write: write.key } } : { handoff: undefined, observed: undefined })
         this.deps.checks?.forget(`handoff:${id}`)
@@ -605,7 +605,7 @@ export class SourceFixService {
         const accepting = this.update(record, { ...seen, accepting: { settled, message } })
         // Busy just then (launching, a delegation writing): the next round tries again, said once.
         try { this.deps.accept(task) } catch (error) {
-          if (!this.unaccepted.has(record.id)) console.error('[antumi-core] accepting a task finished elsewhere failed:', error instanceof Error ? error.message : error)
+          if (!this.unaccepted.has(record.id)) console.error('[starisland-core] accepting a task finished elsewhere failed:', error instanceof Error ? error.message : error)
           this.unaccepted.add(record.id)
           return
         }
@@ -718,7 +718,7 @@ export class SourceFixService {
       catch (error) { throw new Rejection('agent-exited', `任务的 Agent 没能重新启动，请稍后再点继续：${error instanceof Error ? error.message : String(error)}`) }
       finally { this.resuming.delete(id) }
     }
-    if (this.closed) throw new Rejection('source-fix-taken-over', 'Antumi 正在退出')
+    if (this.closed) throw new Rejection('source-fix-taken-over', 'Starisland 正在退出')
     const facts = await this.deps.checks?.facts(run, `execution:${id}`) ?? null
     const current = this.store.get(id)
     if (this.closed || !current?.stop || !stopped(current)) return
@@ -744,7 +744,7 @@ export class SourceFixService {
   // The history beside the record: failing to write it never holds up what it records.
   private event(id: string, kind: string, detail: Record<string, unknown>, at?: number): void {
     try { this.deps.events?.append(id, kind, detail, at) }
-    catch (error) { console.error('[antumi-core] recording a source run event failed:', error) }
+    catch (error) { console.error('[starisland-core] recording a source run event failed:', error) }
   }
   private update(record: FixRecord, patch: Partial<FixRecord>): FixRecord {
     // A step begun before the stop must not undo it.

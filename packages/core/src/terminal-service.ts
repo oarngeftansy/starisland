@@ -31,7 +31,7 @@ export function userShell(env: NodeJS.ProcessEnv = process.env, host: LaunchHost
 // An agent's command, run by the user's shell as the user's terminal would, but as the shell's
 // command rather than typed at its prompt: the tab ends with the command, and says how it ended.
 // The command is the agent's, so a shell has to read it; the agent's own permission prompt, or
-// Antumi's where the agent has none, is what stands in front of it.
+// Starisland's where the agent has none, is what stands in front of it.
 export function commandShell(command: string, env: NodeJS.ProcessEnv = process.env): { command: string; args: string[] } {
   if (process.platform === 'win32') return { command: env.COMSPEC ?? 'cmd.exe', args: ['/d', '/s', '/c', command] }
   return { command: env.SHELL || '/bin/sh', args: ['-l', '-c', command] }
@@ -73,7 +73,7 @@ type Row = { id: string; sessionId: string; cwd: string; title: string; createdA
 
 type TerminalPurpose = NonNullable<Terminal['purpose']>
 
-// A command Antumi runs for a project rather than for the agent: its own tab title and environment.
+// A command Starisland runs for a project rather than for the agent: its own tab title and environment.
 export type RunOptions = { title?: string; env?: Record<string, string>; purpose?: TerminalPurpose }
 
 // Rows live in `terminals`, which TaskStore's migrations create. They outlive a core restart
@@ -236,7 +236,7 @@ export class TerminalService {
     const id = randomUUID()
     if (unsetEnv?.length && !(await this.daemon.request('info', {})).features?.includes('unset-env')) {
       ({ env, unsetEnv } = blankProxyUnset({ env, unsetEnv }))
-      if (unsetEnv.length) throw new Rejection('daemon-outdated', '当前运行的 Antumi 后台版本过旧，无法安全隔离环境变量，请重启后台后重试')
+      if (unsetEnv.length) throw new Rejection('daemon-outdated', '当前运行的 Starisland 后台版本过旧，无法安全隔离环境变量，请重启后台后重试')
     }
     const launch = { ...argv, agent, cwd, env: { ...terminalEnv(), ...env, ...ownedBy({ kind: 'terminal', id }) }, ...(unsetEnv?.length ? { unsetEnv: [...unsetEnv] } : {}) }
     const { sessionId } = io === 'pipe' ? await this.daemon.request('spawnPipe', launch) : await this.daemon.request('spawn', { ...launch, cols: 120, rows: 32 })

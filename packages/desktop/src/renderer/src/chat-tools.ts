@@ -34,7 +34,7 @@ const TOOL_LABEL: Record<string, string> = localized(() => ({
   spawnAgent: t('chatTools.subAgent'),
   TodoWrite: t('chatTools.toDos'),
   ExitPlanMode: t('chatTools.plan'),
-  // Antumi's own question about a site its browser is to open, shown among the approvals.
+  // Starisland's own question about a site its browser is to open, shown among the approvals.
   [BROWSER_HOST_TOOL]: t('chatTools.openWebsite'),
   // Cursor names a call only by its ACP kind.
   read: t('chatTools.read'),
@@ -45,7 +45,7 @@ const TOOL_LABEL: Record<string, string> = localized(() => ({
   think: t('chatTools.thinking')
 }))
 
-// Antumi's browser tools, in words.
+// Starisland's browser tools, in words.
 const BROWSER_LABEL: Record<BrowserToolKind, string> = localized(() => ({
   navigate: t('chatTools.openPage'),
   snapshot: t('chatTools.pageSnapshot'),
@@ -95,7 +95,7 @@ export function toolLabel(name: string, display?: ToolDisplay | null, status?: C
   return TOOL_LABEL[name] ?? mcpToolLabel(name, display) ?? name
 }
 
-// What a call was given, as its row says it: Antumi's own tools by what they act on, the rest as
+// What a call was given, as its row says it: Starisland's own tools by what they act on, the rest as
 // the agent's driver titled them.
 export function toolTitle(tool: Pick<ToolItem, 'name' | 'title' | 'input' | 'output' | 'status'>): string {
   return antumiToolTitle(tool) ?? memoryToolTitle(tool) ?? tool.title

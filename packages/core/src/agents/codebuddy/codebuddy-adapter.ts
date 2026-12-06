@@ -19,7 +19,7 @@ export const codebuddy: AgentAdapter = {
     args: [
       '--acp',
       ...[...new Set([...launch.extraProjects, ...(launch.references ?? []), ...(launch.knowledgeBase ? [launch.knowledgeBase.path] : [])])].flatMap((dir) => ['--add-dir', dir]),
-      // Antumi's skills bundle, laid out as a Claude Code plugin, which the CLI loads from a folder.
+      // Starisland's skills bundle, laid out as a Claude Code plugin, which the CLI loads from a folder.
       ...(launch.skills ? ['--plugin-dir', launch.skills.dir] : [])
     ],
     ...(launch.account ? { env: launch.account.env } : {})
@@ -30,7 +30,7 @@ export const codebuddy: AgentAdapter = {
   // Its files come back only from its desktop sandbox's backups, which the CLI does not keep.
   session: { preassignedId: false, folderBound: true, nativeFork: 'none', rewind: { messages: 'any', files: false } },
   startTimeoutMs: 60_000,
-  // Auto and Bypass approve MCP calls themselves; Antumi keeps its terminal approval policy.
+  // Auto and Bypass approve MCP calls themselves; Starisland keeps its terminal approval policy.
   mcpApproval: 'antumi',
   catalog: codebuddyCatalog,
   detect: detectCodebuddy,

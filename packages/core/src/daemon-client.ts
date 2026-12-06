@@ -110,14 +110,14 @@ export class DaemonClient implements SessionHost {
     socket.on('connect', () => {
       this.socket = socket
       this.warned = false
-      console.log(`[antumi-core] ${this.everConnected ? 're' : ''}connected to daemon`)
+      console.log(`[starisland-core] ${this.everConnected ? 're' : ''}connected to daemon`)
       this.everConnected = true
       this.connectListeners.forEach((listener) => listener())
     })
     socket.on('data', createLineDecoder((line) => this.receive(line)))
     socket.on('error', () => {
       if (!this.warned) {
-        console.log(`[antumi-core] waiting for daemon at ${this.socketPath}`)
+        console.log(`[starisland-core] waiting for daemon at ${this.socketPath}`)
         this.warned = true
       }
     })

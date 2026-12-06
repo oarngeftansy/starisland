@@ -257,7 +257,7 @@ export class PullRequestService {
     }
   }
 
-  // byAgent: the task's own agent asked, through Antumi's tools, from within its turn. hosts: the
+  // byAgent: the task's own agent asked, through Starisland's tools, from within its turn. hosts: the
   // hosts the asking client reads links of; one elsewhere is refused before anything is pushed.
   async create(fields: CreateFields, { byAgent = false, verify, hosts }: { byAgent?: boolean; verify?: () => Promise<void>; hosts?: readonly PullRequestHostKind[] } = {}): Promise<PullRequestLink> {
     const task = this.tasks.get(fields.taskId)

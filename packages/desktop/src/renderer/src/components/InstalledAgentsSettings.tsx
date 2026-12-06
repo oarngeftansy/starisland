@@ -84,7 +84,7 @@ function CliMaintenance({ kind, check }: { kind: AgentKind; check: EnvironmentCh
   const settled = status !== undefined && status.checkedAt !== null
   const canUpgradeInApp = Boolean(status?.canUpgrade && !backendOutdated)
   const compatibility = running ? null : status?.compatibility ?? null
-  // An update Antumi cannot run itself shows what to type beside it, not only under details.
+  // An update Starisland cannot run itself shows what to type beside it, not only under details.
   const manualUpdate = updateAvailable && !operationVisible && !canUpgradeInApp && !backendOutdated ? upgradeCommand : null
 
   const upgradeButton = canUpgradeInApp && status?.availability !== 'current' && (
@@ -268,10 +268,10 @@ function AgentRow({ kind, check, enabled, last }: { kind: AgentKind; check: Envi
   )
 }
 
-// One Antumi can run but this machine does not have: dimmed, with what to type to install it.
+// One Starisland can run but this machine does not have: dimmed, with what to type to install it.
 function MissingAgentRow({ kind, installation }: { kind: AgentKind; installation?: AgentCliInstallation }) {
   const environment = agentDescriptor(kind, getLocale()).environment
-  // An installation is offered without the application too, for a runtime Antumi downloads itself.
+  // An installation is offered without the application too, for a runtime Starisland downloads itself.
   const appFound = useCore((s) => s.environment?.detectedAgents?.some((each) => each.id === kind && each.locations.some((location) => location.source === 'application')) ?? false)
   const [opening, setOpening] = useState(false)
   const terminal = useCore((s) => installation ? s.terminals.findLast((each) => !each.conversationId && each.command === installation.command) : undefined)
@@ -364,7 +364,7 @@ function Group({ title, count, collapsible = false, children }: { title: string;
   )
 }
 
-// Every agent in one place, as core found them: the ones Antumi runs, each on until turned off (off,
+// Every agent in one place, as core found them: the ones Starisland runs, each on until turned off (off,
 // it is not offered for new tasks and conversations; what already runs on it carries on); the
 // ones it runs that are not installed, with how to install them; and others it found but cannot
 // run yet. Git, which is not an agent, is under 关于.

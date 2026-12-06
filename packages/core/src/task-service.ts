@@ -367,7 +367,7 @@ export class TaskService {
   }
 
   // Synchronous and atomic: retries of a platform message keep the first task, even after restart.
-  // agent: the one new work takes here, so the task can be started from its card as it can in Antumi.
+  // agent: the one new work takes here, so the task can be started from its card as it can in Starisland.
   createChannelTask({ title, details, repos, source, agent = null }: { title: string; details: string; repos: string[]; source: TaskChannelSource; agent?: AgentKind | null }): Task {
     const existing = this.store.channelTask(source)
     if (existing) return existing
@@ -525,7 +525,7 @@ export class TaskService {
         // The title may have changed meanwhile, and its own words are on their way.
         if (words && current?.title === title && current.slug === null) this.changed(this.store.update(id, { slug: words }))
       })
-      .catch((error: unknown) => console.error(`[antumi-core] naming the branch of task ${id} failed:`, error instanceof Error ? error.message : error))
+      .catch((error: unknown) => console.error(`[starisland-core] naming the branch of task ${id} failed:`, error instanceof Error ? error.message : error))
       .finally(() => this.naming.delete(key))
     this.naming.set(key, work)
     return work
@@ -1239,7 +1239,7 @@ export class TaskService {
     const shown = new Set([...task.images, ...(task.sourceSnapshot?.images ?? [])].map((image) => image.id))
     if (shown.size > 0) {
       void this.sweeper?.sweep(FREED_ATTACHMENT_GRACE_MS, shown)
-        .catch((error: unknown) => console.error('[antumi-core] freeing a deleted task\'s images failed', error))
+        .catch((error: unknown) => console.error('[starisland-core] freeing a deleted task\'s images failed', error))
     }
     // Their dependency edges went with the task.
     dependents.forEach((dependent) => {
@@ -1298,12 +1298,12 @@ export class TaskService {
         this.runs.transition(before, after, (run, endedAt) =>
           after.conversationId && this.chats ? this.chats.runUsage(after.conversationId, run.startedAt, endedAt) : null)
       } catch (error) {
-        console.error('[antumi-core] recording the run failed:', error instanceof Error ? error.message : error)
+        console.error('[starisland-core] recording the run failed:', error instanceof Error ? error.message : error)
       }
     }
     if (before && before.status !== after.status) {
       try { this.statusListener?.(before, after) } catch (error) {
-        console.error('[antumi-core] a status listener failed:', error instanceof Error ? error.message : error)
+        console.error('[starisland-core] a status listener failed:', error instanceof Error ? error.message : error)
       }
     }
     return after
@@ -1315,7 +1315,7 @@ export class TaskService {
 function projectNote(setups: readonly TrustedSetup[], failures: readonly string[]): string {
   const checks = [...new Set(setups.flatMap((setup) => (setup.config.check ? [setup.config.check] : [])))]
   return [
-    checks.length ? `提交验收时 Antumi 会运行项目配置的检查：${checks.map((check) => `\`${check}\``).join('、')}，没通过就退回给你修复。交付前先自己运行一遍。` : null,
+    checks.length ? `提交验收时 Starisland 会运行项目配置的检查：${checks.map((check) => `\`${check}\``).join('、')}，没通过就退回给你修复。交付前先自己运行一遍。` : null,
     ...failures.map((failure) => `工作区准备（项目配置的 setup）没有成功，需要的话先处理：${failure}`)
   ].filter(Boolean).join('\n\n')
 }

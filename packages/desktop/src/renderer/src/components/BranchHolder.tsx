@@ -9,7 +9,7 @@ export function folderName(folder: string): string {
   return folder.split(/[\\/]/).filter(Boolean).at(-1) ?? folder
 }
 
-// Where a branch is checked out instead, by whose it is rather than by folder: Antumi's worktrees
+// Where a branch is checked out instead, by whose it is rather than by folder: Starisland's worktrees
 // are all named after the repo, so a folder name alone cannot tell them from the repo itself.
 export function holderLabel(folder: string, holder: BranchHolder | undefined): string {
   if (holder?.kind === 'main') return t('BranchHolder.inMainFolder')

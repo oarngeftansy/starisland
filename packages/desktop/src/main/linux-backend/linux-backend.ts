@@ -63,7 +63,7 @@ const INSTALL_SCRIPT = [
 
 // Removes the folders of other builds, but for one a process still runs from: a daemon kept for
 // the sessions it runs, or an MCP server an agent started from it. Likewise the Node versions
-// Antumi installed for other builds. $1 is this build's folder, $2 the Node version it installs.
+// Starisland installed for other builds. $1 is this build's folder, $2 the Node version it installs.
 const TIDY_SCRIPT = [
   'tidy() {',
   '  root=$1',

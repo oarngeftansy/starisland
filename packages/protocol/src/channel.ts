@@ -17,8 +17,8 @@ const PlatformId = z.string().trim().min(1).max(200)
 export const CHANNEL_DEFAULTS = { dailyPerUser: 20, dailyTotal: 200, maxConcurrent: 2, turnTimeoutSec: 300 } as const
 
 // Its tasks on the platform's cards (docs/CHANNEL-LOOP.md): start, whether the owner may start one
-// there, as the task is set to run in Antumi (false: in Antumi only); review, who may accept it or
-// send it back there (null: accepted in Antumi only). Running it as the owner always takes the owner's click.
+// there, as the task is set to run in Starisland (false: in Starisland only); review, who may accept it or
+// send it back there (null: accepted in Starisland only). Running it as the owner always takes the owner's click.
 export const TaskCardReview = z.enum(['owner', 'ownerOrAsker'])
 export type TaskCardReview = z.infer<typeof TaskCardReview>
 export const TaskCards = z.object({ start: z.boolean(), review: TaskCardReview.nullable() })

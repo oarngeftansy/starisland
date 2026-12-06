@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { AgentKind } from '@antumi/protocol'
 
-// What main knows of a newer Antumi, as the renderer shows it.
+// What main knows of a newer Starisland, as the renderer shows it.
 export const UpdateState = z.object({
   current: z.string(),
   status: z.enum(['idle', 'checking', 'none', 'available', 'ready', 'downloading', 'installing', 'error']),

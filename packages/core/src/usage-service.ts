@@ -193,7 +193,7 @@ export class UsageService {
           }
         : { agent, account, status: 'signed-out', windows: [], plan: null, error: null, updatedAt: this.now(), resetCredits: null }
     } catch (error) {
-      console.error(`[antumi-core] ${agent} usage refresh failed:`, error instanceof Error ? error.message : error)
+      console.error(`[starisland-core] ${agent} usage refresh failed:`, error instanceof Error ? error.message : error)
       const previous = this.usage.get(keyOf(agent, account))
       return {
         agent,

@@ -117,8 +117,8 @@ function SearchMarket({ repos, canManage, onManage }: { repos: readonly SkillRep
   )
 }
 
-// Agent Skills Antumi installs for its agents, a card each: what is installed and pinned where,
-// what Antumi suggests that is not installed yet, and any other repository by its address.
+// Agent Skills Starisland installs for its agents, a card each: what is installed and pinned where,
+// what Starisland suggests that is not installed yet, and any other repository by its address.
 export function SkillsSettingsSection() {
   const connected = useCore((s) => s.connection === 'connected')
   const searchSupported = useCore((s) => s.rpc?.features.includes('skills-search') ?? false)

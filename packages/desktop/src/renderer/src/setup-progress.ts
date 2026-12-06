@@ -17,7 +17,7 @@ export type SetupSituation = {
   providers: readonly ModelProvider[]
   sources: readonly SourceDescriptor[] | null
   probes?: ProviderReadiness
-  // Sessions the agents ran outside Antumi; null while they are being looked for.
+  // Sessions the agents ran outside Starisland; null while they are being looked for.
   sessions: readonly ExternalSession[] | null
 }
 

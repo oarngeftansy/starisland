@@ -11,9 +11,9 @@ export type AgentDescriptor = {
   translations?: { en: Partial<Pick<AgentDescriptor, 'modes' | 'backendNames' | 'environment' | 'usageWhere' | 'nativePlanRun' | 'accountKeys' | 'accountSites'>> }
   // The command the user runs themselves, to sign in or refresh its credentials.
   cli: string
-  // Where native credentials come from; separate from Antumi-managed model providers.
+  // Where native credentials come from; separate from Starisland-managed model providers.
   setup: 'account' | 'provider' | 'first-use'
-  // Antumi's permission modes as this agent's users know them; a mode left out is one it lacks.
+  // Starisland's permission modes as this agent's users know them; a mode left out is one it lacks.
   modes: Partial<Record<ChatPermissionMode, AgentModeText>>
   // What a new conversation can start in, before the catalog adds auto and the settings bypass.
   // The first is the fallback when defaultStartMode is unavailable.
@@ -55,9 +55,9 @@ export type AgentDescriptor = {
     pathMentions: boolean
     // Takes a mode, model or effort switch while a turn runs.
     optionsWhileBusy: boolean
-    // Loads a folder of Agent Skills Antumi built for its start (the skills library).
+    // Loads a folder of Agent Skills Starisland built for its start (the skills library).
     skills: boolean
-    // Takes the user's MCP servers at its start, beside Antumi's (Settings → MCP).
+    // Takes the user's MCP servers at its start, beside Starisland's (Settings → MCP).
     userMcp: boolean
     // The wires it can reach a third-party model provider over, the one it prefers first; none, and
     // it only runs on its own account.
@@ -97,18 +97,18 @@ export type AgentDescriptor = {
   // The native reply embeds its desktop client renders.
   inlineVisualizations?: 'codex'
   // A plan it approves runs on in one of its own modes, named as the agent names them, rather than
-  // in Antumi's run modes.
+  // in Starisland's run modes.
   nativePlanRun?: { hint: string }
   environment: {
-    // Why Antumi needs it, and how it runs it.
+    // Why Starisland needs it, and how it runs it.
     role: string
     install: string
     signIn: string
     // Can check the installed agent's native model catalog on demand instead of assuming a login.
     verifyNativeModels?: boolean
-    // A CLI found, but too old to speak the protocol Antumi runs it with.
+    // A CLI found, but too old to speak the protocol Starisland runs it with.
     outdated?: { status: string; hint: string }
-    // Missing, for one whose runtime Antumi downloads itself: without it the row reads as a CLI to install.
+    // Missing, for one whose runtime Starisland downloads itself: without it the row reads as a CLI to install.
     missing?: { status: string; hint: string }
   }
   // Where a usage reset can be used.

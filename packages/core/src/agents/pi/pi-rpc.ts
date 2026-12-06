@@ -17,7 +17,7 @@ import { isPiMode, PI_MODE_COMMAND, type PiMode } from './pi-modes'
 
 const MAX_PATCH = 50_000
 
-// A command Antumi sends, and Pi's answer to it, which echoes its id.
+// A command Starisland sends, and Pi's answer to it, which echoes its id.
 const Command = z.looseObject({ id: z.string().optional(), type: z.string(), message: z.string().optional(), streamingBehavior: z.string().optional(), provider: z.string().optional(), modelId: z.string().optional(), level: z.string().optional() })
 type Command = z.infer<typeof Command>
 const Response = z.looseObject({ type: z.literal('response'), id: z.string().optional(), command: z.string(), success: z.boolean(), data: z.unknown().optional(), error: z.string().optional() })
@@ -53,9 +53,9 @@ const ToolEvent = z.looseObject({
 const UiRequest = z.looseObject({ id: z.string(), method: z.string(), message: z.string().optional(), notifyType: z.string().optional() })
 const TextBlock = z.looseObject({ type: z.literal('text'), text: z.string() })
 
-// Dialogs an extension opens wait for an answer; Antumi shows none of them, so each is put aside.
+// Dialogs an extension opens wait for an answer; Starisland shows none of them, so each is put aside.
 const DIALOGS: ReadonlySet<string> = new Set(['select', 'confirm', 'input', 'editor'])
-// What Antumi itself asks: the state, the models and the commands, before the stage is ready.
+// What Starisland itself asks: the state, the models and the commands, before the stage is ready.
 const HANDSHAKE = { state: 'pi-state', models: 'pi-models', commands: 'pi-commands' } as const
 
 const str = (value: unknown): string | null => (typeof value === 'string' ? value : null)
@@ -195,7 +195,7 @@ export class PiRpc implements ChatDriver {
     else if (record.dir === 'item') this.items.restore(record.item)
     else if (record.dir === 'ask') this.antumi.apply(record)
     else if (record.dir === 'answer') {
-      // A plan put aside (see waitingPlans); any other answer is to Antumi's own question.
+      // A plan put aside (see waitingPlans); any other answer is to Starisland's own question.
       if (this.plans.has(record.requestId)) this.resolvePlan(record.requestId, record.resolution, null, record.at)
       else this.antumi.apply(record)
     } else if (record.dir === 'exit') {
@@ -237,7 +237,7 @@ export class PiRpc implements ChatDriver {
 
   explainFailure(stderr: string): string | null {
     if (/No API key found/i.test(stderr)) return '没有可用的模型：在终端运行 pi，用 /login 登录模型服务商，或设置服务商的 API key'
-    if (/unknown (option|flag)|--mode/i.test(stderr)) return `这个 Pi 版本不支持 Antumi 的启动参数，请升级 Pi`
+    if (/unknown (option|flag)|--mode/i.test(stderr)) return `这个 Pi 版本不支持 Starisland 的启动参数，请升级 Pi`
     return null
   }
 
@@ -725,7 +725,7 @@ export class PiRpc implements ChatDriver {
     if (!turn.models.size) return {}
     const models: ModelTokens[] = [...turn.models].map(([model, used]) => ({
       model,
-      // Input with what the cache served and took, as Antumi counts it.
+      // Input with what the cache served and took, as Starisland counts it.
       input: used.input + used.cacheRead + used.cacheWrite,
       output: used.output,
       cacheRead: used.cacheRead,
@@ -756,7 +756,7 @@ export class PiRpc implements ChatDriver {
   }
 }
 
-// The mode a command switches Pi to, for Antumi's /antumi-mode; null for any other command.
+// The mode a command switches Pi to, for Starisland's /antumi-mode; null for any other command.
 function modeCommand(command: Command): PiMode | null {
   if (command.type !== 'prompt' || !command.message?.startsWith(`/${PI_MODE_COMMAND} `)) return null
   const mode = command.message.slice(PI_MODE_COMMAND.length + 2).trim()

@@ -4,7 +4,7 @@ import { perform } from '../core-store'
 import { t } from '../i18n'
 import { agentLabel } from '../labels'
 
-// Which of Antumi's skills each agent is given, by name: a skill of the user's own by the same name
+// Which of Starisland's skills each agent is given, by name: a skill of the user's own by the same name
 // reaches that agent twice.
 export function antumiSkillAgents(repos: readonly SkillRepo[], fallback: readonly SkillRef[]): Map<string, Set<AgentKind>> {
   const takers = AGENT_KINDS.filter((kind) => agentDescriptor(kind).capabilities.skills)
@@ -21,7 +21,7 @@ export function antumiSkillAgents(repos: readonly SkillRepo[], fallback: readonl
 }
 
 // The skills agents load by themselves from the user's own folders: read here, changed by the user
-// in those folders, as Antumi never touches them.
+// in those folders, as Starisland never touches them.
 export function LocalSkillsList({ repos, fallback }: { repos: readonly SkillRepo[]; fallback: readonly SkillRef[] }) {
   const [folders, setFolders] = useState<LocalSkillFolder[] | null>(null)
   const [loading, setLoading] = useState(false)

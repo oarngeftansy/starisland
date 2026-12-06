@@ -175,7 +175,7 @@ function LinkedImages({ node }: { node: HastElement | undefined }) {
 }
 
 // react-markdown drops what it cannot tell is safe, a.ts:12 and file:// among it; a file is shown
-// by Antumi rather than followed, so its link is kept, as is a note's, which main opens in Obsidian.
+// by Starisland rather than followed, so its link is kept, as is a note's, which main opens in Obsidian.
 function urlTransform(url: string, windowsPaths: boolean): string {
   if (conversationReferenceId(url)) return url
   const kind = linkTarget(url)?.kind
@@ -194,7 +194,7 @@ function languageOf(code: HastElement | undefined): string | null {
 
 // Raw HTML in a reply stays text (react-markdown does not render it without rehype-raw). A web link
 // opens a new window, which main hands to the browser for http(s) and refuses otherwise; a file's
-// link and image are Antumi's to show. A code block carries its language and a copy button above it.
+// link and image are Starisland's to show. A code block carries its language and a copy button above it.
 const components: Components = {
   a: ({ node: _node, href, title, className, children }) => <ChatLink href={href} title={title} className={className}>{children}</ChatLink>,
   img: ({ node: _node, src, alt }) => <ReplyImage src={typeof src === 'string' ? src : undefined} alt={alt} />,

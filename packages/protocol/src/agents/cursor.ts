@@ -1,7 +1,7 @@
 import type { AgentDescriptor } from './agent-descriptor'
 import { CURSOR_PRICES } from './model-prices'
 
-// Antumi's modes carry Cursor's own names: ask is its Agent mode, readOnly its Ask mode.
+// Starisland's modes carry Cursor's own names: ask is its Agent mode, readOnly its Ask mode.
 export const cursor: AgentDescriptor = {
   translations: { en: {
     modes: {

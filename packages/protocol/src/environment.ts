@@ -3,7 +3,7 @@ import { AGENT_KINDS, AgentKind } from './agent'
 import { agentReadiness } from './agent-readiness'
 import type { ModelProvider } from './model-provider'
 
-// What Antumi needs on the machine to run a task: git for the worktrees, and at least one agent CLI.
+// What Starisland needs on the machine to run a task: git for the worktrees, and at least one agent CLI.
 export const ENVIRONMENT_TOOLS = ['git', ...AGENT_KINDS] as const
 export const EnvironmentTool = z.enum(ENVIRONMENT_TOOLS)
 export type EnvironmentTool = z.infer<typeof EnvironmentTool>
@@ -26,7 +26,7 @@ export const EnvironmentCheck = AgentAuthentication.extend({
   runtime: z.object({ active: z.string(), available: z.array(z.string()) }).optional(),
   status: EnvironmentCheckStatus,
   version: z.string().nullable(),
-  // Where it was found, so the user can tell which install Antumi runs.
+  // Where it was found, so the user can tell which install Starisland runs.
   path: z.string().nullable(),
   // Older cores leave the reason unknown; a version string alone does not prove incompatibility.
   problem: z.enum(['incompatible-version', 'probe-failed']).optional(),
@@ -35,13 +35,13 @@ export const EnvironmentCheck = AgentAuthentication.extend({
 })
 export type EnvironmentCheck = z.infer<typeof EnvironmentCheck>
 
-// Inventory is independent of the agent kinds Antumi can run. A detected application may not
+// Inventory is independent of the agent kinds Starisland can run. A detected application may not
 // have a CLI, and a CLI may have no desktop application.
 export const DetectedAgent = z.object({
   id: z.string(),
   name: z.string(),
   locations: z.array(z.object({ source: z.enum(['cli', 'application']), path: z.string() })),
-  // A version response proves the CLI can be launched, not that Antumi speaks its protocol or
+  // A version response proves the CLI can be launched, not that Starisland speaks its protocol or
   // that the user is signed in. Older cores omit this field.
   cliCheck: z.object({
     status: z.enum(['responded', 'unverified']),

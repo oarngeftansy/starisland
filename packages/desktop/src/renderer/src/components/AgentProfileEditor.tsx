@@ -40,7 +40,7 @@ function skillRefs(ids: readonly string[], repos: readonly SkillRepo[], current:
   return ids.flatMap((id) => known.get(id) ?? [])
 }
 
-// The modes a developing profile can be delegated in: those of its agent's that Antumi may pick for it.
+// The modes a developing profile can be delegated in: those of its agent's that Starisland may pick for it.
 const delegationModes = (agent: AgentKind): DelegationMode[] => DELEGATION_MODES.filter((mode) => mode in agentDescriptor(agent).modes)
 const CALLER_MODE = 'caller'
 

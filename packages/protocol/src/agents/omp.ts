@@ -1,6 +1,6 @@
 import type { AgentDescriptor } from './agent-descriptor'
 
-// omp (oh-my-pi) runs under `omp acp` with nothing asked by omp itself: every mode is Antumi's,
+// omp (oh-my-pi) runs under `omp acp` with nothing asked by omp itself: every mode is Starisland's,
 // held by the extension it loads into omp (core agents/omp/omp-extension.ts). ask asks in the chat
 // through the extension; acceptEdits, plan and readOnly refuse rather than ask, so acceptEdits also
 // serves runs with nobody to answer.

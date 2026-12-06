@@ -38,7 +38,7 @@ export type Connection = {
   // A paired phone's connection, declared in system.hello by the gateway: from then on core holds
   // it to MOBILE_METHODS for this access, and sends it only MOBILE_NOTIFICATIONS.
   mobile?: { deviceId: string; access: MobileAccess }
-  // Antumi's MCP server for a locked-down conversation: it may call that conversation's tools and nothing else.
+  // Starisland's MCP server for a locked-down conversation: it may call that conversation's tools and nothing else.
   channelTools?: { conversationId: string }
   // Ends the connection from core's side, as when its phone is revoked.
   close?(): void
@@ -47,7 +47,7 @@ export type Connection = {
 }
 
 // Holds a connection, for good, to the tools of one conversation opened for a chat platform's
-// asker: what Antumi's MCP server for it says of itself at its first word.
+// asker: what Starisland's MCP server for it says of itself at its first word.
 export function holdToChannelTools(connection: Connection, conversationId: string): void {
   connection.channelTools = { conversationId }
 }
@@ -140,7 +140,7 @@ export function startRpcServer(options: {
       if (error instanceof Rejection) {
         return errorFrame(id, RPC_ERROR.rejected, error.message, error.reason)
       }
-      console.error(`[antumi-core] ${method} failed`, error)
+      console.error(`[starisland-core] ${method} failed`, error)
       return errorFrame(id, RPC_ERROR.internal, 'internal error')
     }
   }

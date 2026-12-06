@@ -235,14 +235,14 @@ export type PushResult = z.infer<typeof PushResult>
 
 // What a conversation's project could switch to, or start a branch from: its checkout is the
 // user's own, so a switch changes what everything else in that folder sees too.
-// Who has a branch checked out in another worktree: the repo's own folder, one of Antumi's
+// Who has a branch checked out in another worktree: the repo's own folder, one of Starisland's
 // conversations (the worktree it made or works in), or a worktree something else made.
 export const BranchHolder = z.object({
   kind: z.enum(['main', 'conversation', 'other']),
   conversationId: z.string().optional(),
   title: z.string().optional(),
   archived: z.boolean().optional(),
-  // The folder is a worktree Antumi laid out, which it can clean (feature archived-worktrees).
+  // The folder is a worktree Starisland laid out, which it can clean (feature archived-worktrees).
   managed: z.boolean().optional()
 })
 export type BranchHolder = z.infer<typeof BranchHolder>
@@ -280,7 +280,7 @@ export type AdditionalProjectsBlocker = BranchSwitchBlocker | 'managed-workspace
 
 // The agent is given its directories at launch, so a change restarts it on the same session once
 // it is idle. The primary is the cwd the session began in and stays. A conversation begun without
-// projects works in a directory of Antumi's own; a task's has its projects set on the task.
+// projects works in a directory of Starisland's own; a task's has its projects set on the task.
 export function checkEditAdditionalProjects(
   conversation: Pick<Conversation, 'taskId' | 'sessionId' | 'chat' | 'managedWorkspace'>
 ): AdditionalProjectsBlocker | null {

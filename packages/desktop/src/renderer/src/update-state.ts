@@ -4,7 +4,7 @@ import { UpdateState } from '../../shared/app-update'
 import { useBackendLocation } from './backend-location-state'
 import { releaseIdleChats } from './core-store'
 
-// What main last said of a newer Antumi; null outside Electron, or in a dev build that does not look.
+// What main last said of a newer Starisland; null outside Electron, or in a dev build that does not look.
 export const useUpdate = create<{ state: UpdateState | null }>()(() => ({ state: null }))
 
 function accept(value: unknown): void {

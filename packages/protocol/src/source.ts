@@ -100,7 +100,7 @@ export type CredentialStatus = z.infer<typeof CredentialStatus>
 export const SourceFixConfig = z.object({ enabled: z.boolean() })
 export type SourceFixConfig = z.infer<typeof SourceFixConfig>
 
-// What an automatic investigation does when the user wrote nothing of their own. Antumi adds how to
+// What an automatic investigation does when the user wrote nothing of their own. Starisland adds how to
 // open a task and report, so this says only what to do with each kind of issue.
 export const DEFAULT_INVESTIGATION_PROMPT = {
   'zh-CN': [

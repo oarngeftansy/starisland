@@ -49,7 +49,7 @@ export function useConversationPanel(conversation: Conversation | undefined) {
   const todosShown = useTodosShown()
   const todoLeft = useOpenTodoCount(todosShown && conversation ? id : null)
   const sourceUpdates = useSourceUpdateSummary(conversation?.source ? { kind: 'conversation', id } : null)
-  // A managed workspace is Antumi's own scratch folder: nothing of the user's to compare, but the
+  // A managed workspace is Starisland's own scratch folder: nothing of the user's to compare, but the
   // inspector still shows the agent's plans.
   const inspectable = (conversation?.projectPaths.length ?? 0) > 0
   const hasPanel = Boolean(calls?.length || helper || inspectable || plans.length > 0 || wire || todosShown || sourceUpdates)

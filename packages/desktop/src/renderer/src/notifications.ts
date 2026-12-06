@@ -49,7 +49,7 @@ export function startNotifications(): void {
         const label = t(failure.kind === 'member' ? 'attention.teamMemberFailed' : 'attention.turnFailed')
         const reason = failure.reason === 'model-unavailable' ? t('attention.modelUnavailable')
           : failure.reason === 'credentials-invalid' ? t('attention.credentialsInvalid') : ''
-        notify({ title: 'Antumi', body: reason ? `${label} · ${reason}` : label,
+        notify({ title: 'Starisland', body: reason ? `${label} · ${reason}` : label,
           target: { kind: 'conversation', id: failure.conversationId } })
       }
     }

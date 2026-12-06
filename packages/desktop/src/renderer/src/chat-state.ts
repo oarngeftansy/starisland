@@ -124,7 +124,7 @@ export function dropChat(conversationId: string): void {
   }, true)
 }
 
-// What the user said in a message: of the one that starts a handoff, only their note, as Antumi's
+// What the user said in a message: of the one that starts a handoff, only their note, as Starisland's
 // instruction to read the handoff file is its own, and past a note that a delegated member is
 // editing or that a branch was switched.
 export function saidText(text: string): string {
@@ -333,7 +333,7 @@ function deliverable(block: ChatBlock): boolean {
 // What a finished turn tucks away: the work on the way to its answer. What it made for the user,
 // what the user was asked, a plan, anything that went wrong, a command still out in the
 // background (or stopped there by its time limit), and what the agent kept in or dropped from the
-// memory Antumi holds stay in view: an agent told to remember something does so before it answers,
+// memory Starisland holds stay in view: an agent told to remember something does so before it answers,
 // and that it did is what the user looks for.
 function foldable(block: ChatBlock): boolean {
   if (deliverable(block)) return false
@@ -365,7 +365,7 @@ function turnReply(shown: readonly ChatBlock[], turn: TurnItem): TurnReply | nul
 }
 
 // Noting the user's to-dos, which agents are asked to do once they have listed them, or keeping
-// something in the memory Antumi holds for a saved agent (its own, or one it may call): work after
+// something in the memory Starisland holds for a saved agent (its own, or one it may call): work after
 // the answer that does not end it, and that the user should see was done.
 function keepsNote(block: ChatBlock | undefined): boolean {
   const tools = block ? toolsOf(block) : []

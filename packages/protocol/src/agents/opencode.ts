@@ -1,8 +1,8 @@
 import type { AgentDescriptor } from './agent-descriptor'
 
-// Antumi's modes are OpenCode's primary agents: ask is its Build agent, which allows every tool
+// Starisland's modes are OpenCode's primary agents: ask is its Build agent, which allows every tool
 // unless the user's config says otherwise, plan its Plan agent; acceptEdits, readOnly and bypass
-// are agents Antumi adds at launch (its Plan agent still runs shell commands, so is no readOnly).
+// are agents Starisland adds at launch (its Plan agent still runs shell commands, so is no readOnly).
 export const opencode: AgentDescriptor = {
   translations: { en: {
     modes: {

@@ -7,7 +7,7 @@ import { SourceUpdateTarget } from './source-comments'
 // Writing back to the issue a task or an investigation came from: moving its status and posting
 // comments. A plugin offers it with writeback: 1; see docs/SOURCE-WRITEBACK.md.
 
-// The agent's tool for drafting the summary; it writes to Antumi only, so it asks the user nothing.
+// The agent's tool for drafting the summary; it writes to Starisland only, so it asks the user nothing.
 export const SOURCE_REPORT_TOOL = 'source_report'
 export const SOURCE_TASK_READ_TOOLS = ['source_task_options', 'source_task_catalog'] as const
 // An automatic investigation's tool for opening the issue's task, where the user allows it.
@@ -56,7 +56,7 @@ export const SourceTransitions = z.object({
 })
 export type SourceTransitions = z.infer<typeof SourceTransitions>
 
-// Whose the issue is, to the account Antumi writes as. A rule writes to an issue that is the
+// Whose the issue is, to the account Starisland writes as. A rule writes to an issue that is the
 // user's alone, or no one's; never to one that is someone else's, as once it is handed to QA.
 // unknown: the plugin does not say, so a rule runs as it did before there was a guard.
 export const SOURCE_OWNERSHIPS = ['sole', 'unassigned', 'shared', 'other', 'unknown'] as const
@@ -125,7 +125,7 @@ export const SOURCE_OUTCOMES = ['delivered', 'answered', 'needs_input', 'blocked
 export const SourceOutcome = z.enum(SOURCE_OUTCOMES)
 export type SourceOutcome = z.infer<typeof SourceOutcome>
 
-// The summary the agent drafted for the issue; Antumi posts it, never the agent. verification is
+// The summary the agent drafted for the issue; Starisland posts it, never the agent. verification is
 // for whoever checks the work next: how to, and what it touches.
 export const SourceTaskProposal = z.object({
   title: z.string().trim().min(1).max(200),

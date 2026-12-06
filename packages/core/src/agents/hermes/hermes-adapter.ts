@@ -13,7 +13,7 @@ export const hermes: AgentAdapter = {
   session: { preassignedId: false, folderBound: true, nativeFork: 'latest' },
   // It loads its provider catalog and MCP tools before it answers the handshake.
   startTimeoutMs: 60_000,
-  // Dangerous commands ask over ACP permission requests, which Antumi shows in the chat.
+  // Dangerous commands ask over ACP permission requests, which Starisland shows in the chat.
   mcpApproval: 'antumi',
   catalog: hermesCatalog,
   detect: detectHermes,

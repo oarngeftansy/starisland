@@ -42,10 +42,10 @@ export class McpServerStore {
     try {
       const raw = await readJsonIfExists(this.file)
       const parsed = raw === undefined ? null : Saved.safeParse(raw)
-      if (parsed && !parsed.success) console.error(`[antumi-core] ${this.file} is not a list of MCP servers; ignoring it until one is saved`)
+      if (parsed && !parsed.success) console.error(`[starisland-core] ${this.file} is not a list of MCP servers; ignoring it until one is saved`)
       this.servers = parsed?.success ? parsed.data.servers : []
     } catch (error) {
-      console.error(`[antumi-core] cannot read ${this.file}:`, error instanceof Error ? error.message : error)
+      console.error(`[starisland-core] cannot read ${this.file}:`, error instanceof Error ? error.message : error)
       this.servers = []
     }
   }

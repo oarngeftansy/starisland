@@ -106,14 +106,14 @@ export class SessionImports {
       if (!summary || !origin) return
       const transcript = await origin.transcripts.read(summary.file, this.attachments)
       this.store.saveImportObservation(record, manifest(transcript, null))
-    }).catch((error: unknown) => { console.error('[antumi-core] observing session before resume failed:', error) })
+    }).catch((error: unknown) => { console.error('[starisland-core] observing session before resume failed:', error) })
   }
 
   afterResume(id: string): Promise<void> {
     return this.serialize(async () => {
       const record = this.store.sessionImports().find((entry) => entry.conversationId === id)
       if (record) await this.observeEnded(record, await this.scan())
-    }).catch((error: unknown) => { console.error('[antumi-core] observing session after resume failed:', error) })
+    }).catch((error: unknown) => { console.error('[starisland-core] observing session after resume failed:', error) })
   }
 
   private async observeEnded(record: SessionImport, found: Found[]): Promise<void> {

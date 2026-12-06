@@ -1,12 +1,12 @@
 import { z } from 'zod'
 import { AgentKind } from './agent'
 
-// new: never imported; imported: Antumi holds all of it; updated: it went on in the terminal
+// new: never imported; imported: Starisland holds all of it; updated: it went on in the terminal
 // after it was imported, and importing again brings in those turns.
 export const ExternalSessionStatus = z.enum(['new', 'imported', 'updated'])
 export type ExternalSessionStatus = z.infer<typeof ExternalSessionStatus>
 
-// A session an agent ran outside Antumi, as its own transcript tells it.
+// A session an agent ran outside Starisland, as its own transcript tells it.
 export const ExternalSession = z.object({
   agent: AgentKind,
   sessionId: z.string(),

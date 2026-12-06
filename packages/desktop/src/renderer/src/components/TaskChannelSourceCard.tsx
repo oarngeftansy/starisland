@@ -28,7 +28,7 @@ export function TaskChannelSourceCard({ taskId, status, source }: { taskId: stri
   const reports = useChannelTaskReports(taskId, Boolean(source))
   const feedback = useChannelTaskFeedback(taskId, Boolean(source))
   if (!source) return null
-  // The asker sent it back and the owner has not gone on with it: Antumi's own way to.
+  // The asker sent it back and the owner has not gone on with it: Starisland's own way to.
   const waiting = status === 'review' ? feedback.findLast((each) => each.usedAt === null) : undefined
   const goOn = async () => {
     setBusy(true)

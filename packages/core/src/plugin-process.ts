@@ -55,7 +55,7 @@ export class PluginProcess {
     readonly manifest: PluginManifest,
     private readonly main: string,
     private readonly env: NodeJS.ProcessEnv = process.env,
-    private readonly log: (line: string) => void = (line) => console.error(`[antumi-core] plugin ${manifest.id}: ${line}`)
+    private readonly log: (line: string) => void = (line) => console.error(`[starisland-core] plugin ${manifest.id}: ${line}`)
   ) {}
 
   stop(): void {
@@ -150,7 +150,7 @@ export class PluginProcess {
                 send({ type: 'browserResult', id: message.id, result: PluginBrowserResult.parse(result) })
               }, (error: unknown) => {
                 browsing = false
-                send({ type: 'browserResult', id: message.id, error: error instanceof Error ? error.message.slice(0, 2000) : '浏览器请求失败，请检查登录状态或重新打开 Antumi' })
+                send({ type: 'browserResult', id: message.id, error: error instanceof Error ? error.message.slice(0, 2000) : '浏览器请求失败，请检查登录状态或重新打开 Starisland' })
               }).catch(() => fail('无效的浏览器响应'))
               continue
             }

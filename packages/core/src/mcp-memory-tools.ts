@@ -102,7 +102,7 @@ export function memoryToolsOverCore(withCore: <T>(action: (rpc: RpcConnection) =
       title: kind === 'save' ? '记进记忆' : '删掉一条记忆',
       description: descriptions[kind],
       inputSchema: schemas[kind],
-      // Neither is marked destructive: like the to-dos they change what Antumi keeps, not the
+      // Neither is marked destructive: like the to-dos they change what Starisland keeps, not the
       // checkout, and an agent that asks before a destructive tool would ask at every correction.
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: kind === 'save', openWorldHint: false }
     },

@@ -4,7 +4,7 @@ import { fetchUsageJson, UsageFetchError, type UsageReading } from '../../usage-
 import type { CreditsAuth } from '../agent-adapter'
 
 // WorkBuddy's balance and check-in are on its billing service, the same calls its desktop app makes with the user's sign-in
-// (billing/meter). Antumi makes them with a token the user gives it for an account (never one read out of the app's own
+// (billing/meter). Starisland makes them with a token the user gives it for an account (never one read out of the app's own
 // store, which that app keeps encrypted), and says what it read, or why it could not, rather than a number it guessed.
 
 // The billing service of each site, where the app's own client asks (the China one is its API host, copilot.tencent.com).

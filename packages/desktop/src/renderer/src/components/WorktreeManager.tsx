@@ -103,7 +103,7 @@ function Row({ row, now, checked, onToggle, cleaning, failure, locked }: { row: 
   )
 }
 
-// Every worktree Antumi laid out, by what can be done about each. Nothing goes without asking, and
+// Every worktree Starisland laid out, by what can be done about each. Nothing goes without asking, and
 // only what loses nothing can be picked.
 export function WorktreeManager() {
   const list = useWorktrees((s) => s.list)

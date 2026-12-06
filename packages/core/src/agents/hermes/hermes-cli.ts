@@ -13,7 +13,7 @@ import { hermesDialect } from './hermes-dialect'
 
 const execute = promisify(execFile)
 
-// `hermes acp` as Antumi speaks it: 0.23 on, tested with 0.23.5.
+// `hermes acp` as Starisland speaks it: 0.23 on, tested with 0.23.5.
 export function hermesCompatible(version: string | null): boolean {
   if (!version) return false
   const [major = 0, minor = 0] = version.split('.').map(Number)

@@ -7,12 +7,12 @@ import { readJsonIfExists, writePrivateJson } from '@antumi/protocol/node'
 
 // Suggestions on, as in Claude Code itself; a title summed up after the first turn, since the first
 // message is rarely a good one; scheduled runs let edits through but still ask for
-// anything else, for whoever had Antumi before a new install's default became allowing everything
+// anything else, for whoever had Starisland before a new install's default became allowing everything
 // (FRESH_INSTALL); an agent that can drives the user's own browser; agents may read the user's
-// history in Antumi; no knowledge base until the user picks one; nothing archived on its own, while
+// history in Starisland; no knowledge base until the user picks one; nothing archived on its own, while
 // worktrees that provably hold nothing go a week after their conversation was put away; the
 // resets services announce for everyone shown with the usage; every agent on until the desktop says
-// otherwise; worktrees under Antumi's home. Each field falls back on its own, so one bad value resets nothing else.
+// otherwise; worktrees under Starisland's home. Each field falls back on its own, so one bad value resets nothing else.
 export const DEFAULT_AGENT_CONCURRENCY = 6
 const DEFAULTS = {
   agentProxy: DEFAULT_AGENT_PROXY_SETTINGS,
@@ -72,19 +72,19 @@ export class ChatSettingsStore {
   ) {}
 
   // A file it cannot read leaves the defaults rather than keeping core from starting. fresh: this
-  // home has never run Antumi before.
+  // home has never run Starisland before.
   async load(fresh = false): Promise<Required<ChatSettings>> {
     let saved: unknown
     try {
       saved = await readJsonIfExists(this.file)
     } catch (error) {
-      console.error('[antumi-core] unreadable chat settings; using the defaults', error)
+      console.error('[starisland-core] unreadable chat settings; using the defaults', error)
     }
     this.settings = Saved.parse(saved ?? {})
     this.settings.agentConcurrency = { ...DEFAULTS.agentConcurrency, ...this.settings.agentConcurrency }
     if (fresh && saved === undefined) {
       this.settings = { ...this.settings, ...FRESH_INSTALL }
-      await writePrivateJson(this.file, { version: 1, ...this.settings }).catch((error: unknown) => console.error('[antumi-core] cannot save chat settings', error))
+      await writePrivateJson(this.file, { version: 1, ...this.settings }).catch((error: unknown) => console.error('[starisland-core] cannot save chat settings', error))
     }
     return this.settings
   }

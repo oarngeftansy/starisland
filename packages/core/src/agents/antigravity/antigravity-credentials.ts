@@ -352,7 +352,7 @@ export async function syncForAntigravityBackendSwitch(home: string | undefined, 
       const standalone = await readStandaloneAgyCliCredential(home)
       if (!standalone) return
       const identity = await resolveStandaloneImportIdentity(standalone, home, options)
-      // Re-check Antumi's own slots in case credentials appeared during async verification.
+      // Re-check Starisland's own slots in case credentials appeared during async verification.
       const [afterManaged, afterAgy] = await Promise.all([readManagedCredential(home), readAgyCliCredential(home)])
       if (afterManaged || afterAgy) return
       await writePrivateJson(agyCliTokenFile(home), standalone)

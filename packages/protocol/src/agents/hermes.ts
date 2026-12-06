@@ -2,7 +2,7 @@ import type { AgentDescriptor } from './agent-descriptor'
 
 // Hermes Agent's native ACP modes are edit-approval policies; it has no plan mode and no bypass
 // (dangerous commands and sensitive paths always ask). Nor can it be held read-only: in every mode
-// it runs a command it does not judge dangerous without asking, so Antumi never sees it.
+// it runs a command it does not judge dangerous without asking, so Starisland never sees it.
 export const hermes: AgentDescriptor = {
   translations: { en: {
     modes: {

@@ -5,7 +5,7 @@ import { readCoreEndpoint } from '@antumi/protocol/node'
 import { CHANNEL_TOOLS } from './channel-tools'
 import { askOwnsProcess, processGate } from './mcp-process-gate'
 
-// Antumi's MCP server as an agent locked down for a chat platform's asker is given it: the tools
+// Starisland's MCP server as an agent locked down for a chat platform's asker is given it: the tools
 // of the registry and nothing else. Every call is run by core, over a connection that says at its
 // first word what it is for and is from then on held to that one conversation's tools: a fault
 // here cannot reach anything else of core (docs/CHANNELS.md).
@@ -76,13 +76,13 @@ export async function serveChannelMcp(home: string | undefined, conversationId: 
   }
   const readOnly = OWN.filter((tool) => tool.readOnly)
   const handle = channelMcpHandler(
-    (tool, args) => withCore({ text: 'Antumi core 没有运行', isError: true }, (rpc) => rpc.call('channelTools.call', { conversationId, tool, arguments: args })),
+    (tool, args) => withCore({ text: 'Starisland core 没有运行', isError: true }, (rpc) => rpc.call('channelTools.call', { conversationId, tool, arguments: args })),
     onList,
     // A core from before the platform's tools lists none of them.
     () => withCore(readOnly, (rpc) => (rpc.features.includes('channel-platform-tools') ? rpc.call('channelTools.list', { conversationId }) : Promise.resolve(readOnly)).catch(() => readOnly)),
     processGate(async () => {
       const owns = await withCore<boolean | null | undefined>(undefined, (rpc) => askOwnsProcess(rpc, conversationId, process.pid))
-      if (owns === undefined) throw new Error('Antumi core 没有运行')
+      if (owns === undefined) throw new Error('Starisland core 没有运行')
       return owns
     })
   )

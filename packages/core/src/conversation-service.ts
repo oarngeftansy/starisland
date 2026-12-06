@@ -70,7 +70,7 @@ type UnattendedRun = { mode?: UnattendedMode; permission: ChatPermissionMode; re
 type AutomaticInvestigationHooks = { owns(id: string): boolean; takeover(id: string): void; unattended?(id: string): UnattendedRun | null }
 // A saved agent's notes from earlier runs, as its conversation's agent is given them (agent-memory-note.ts).
 // prepare: before a start, the note that process gets, at most `room` long; tools: whether its
-// agent has Antumi's tools to write to its memory with. given: what the conversation's process was
+// agent has Starisland's tools to write to its memory with. given: what the conversation's process was
 // started with. named: the provider named the session it runs.
 type AgentMemoryHooks = {
   prepare(conversationId: string, session: { providerSessionId: string | null; resume: boolean }, room: number, tools: boolean): Promise<string | null>
@@ -292,7 +292,7 @@ export class ConversationService {
   private readonly settleWaiters = new Map<string, Set<() => void>>()
   // The tail of each conversation's sends and retries, for an agent that takes them one at a time.
   private readonly serialActions = new Map<string, Promise<void>>()
-  // Antumi's own questions waiting on the user, by request id.
+  // Starisland's own questions waiting on the user, by request id.
   private readonly asks = new Map<string, { resolve: (answer: ChatAnswer) => void; reject: (error: Error) => void }>()
   // Conversations a scheduled run is carrying out, by the mode it runs in: nobody is there, so
   // what their agents ask is answered as the mode says (unattendedAnswer) until the user acts in
@@ -302,7 +302,7 @@ export class ConversationService {
   private readonly unattended = new Map<string, UnattendedRun>()
   // Requests already answered that way, which the next items may still show as open.
   private readonly autoAnswered = new Set<string>()
-  // Questions such a run's agent asked, waiting a while for the user before Antumi answers them
+  // Questions such a run's agent asked, waiting a while for the user before Starisland answers them
   // (UNATTENDED_QUESTION_WAIT_MS), by conversation and request id.
   private readonly heldQuestions = new Map<string, NodeJS.Timeout>()
   // How long such a question waits; a test may shorten it.
@@ -317,8 +317,8 @@ export class ConversationService {
     private readonly emit: (event: ConversationEvent) => void,
     private readonly projects: ProjectRegistry,
     private readonly attachments: AttachmentStore,
-    // Antumi's MCP server for a conversation's agent, acting for that conversation; null leaves the
-    // agent without Antumi's tools.
+    // Starisland's MCP server for a conversation's agent, acting for that conversation; null leaves the
+    // agent without Starisland's tools.
     private readonly mcp: ((conversationId: string) => McpServer) | null = null,
     // Where a conversation started in worktrees lays them out; null offers none.
     worktreesRoot: WorktreeRootsInput | null = null,
@@ -406,7 +406,7 @@ export class ConversationService {
   // The skills bundle an agent's start gets, from the library, or null for none; asked at each
   // start. A bundle that cannot be built keeps no agent from starting: it is noted and left out.
   private skillsFor: ((agent: AgentKind, selected?: readonly SkillRef[] | null) => Promise<{ dir: string } | null>) | null = null
-  // The user's MCP servers an agent's start gets beside Antumi's; asked at each start, like skills.
+  // The user's MCP servers an agent's start gets beside Starisland's; asked at each start, like skills.
   // readOnly: for a group chat member, which gets only the servers' read-only tools.
   private userMcpFor: ((agent: AgentKind, readOnly: boolean, selected?: readonly string[] | null) => AgentMcpServer[]) | null = null
   setUserMcpProvider(provider: (agent: AgentKind, readOnly: boolean, selected?: readonly string[] | null) => AgentMcpServer[]): void {
@@ -417,7 +417,7 @@ export class ConversationService {
   }
 
   // What a conversation opened for a chat platform's asker starts with in place of everything
-  // above: Antumi's MCP server serving only these tools. Without it none can start.
+  // above: Starisland's MCP server serving only these tools. Without it none can start.
   // A locked-down agent's tools and what it is told of them, as its channel gives them now.
   private channelTools: { mcp(conversationId: string): McpServer; tools(conversationId: string): readonly string[]; instructions?(conversationId: string): string | null } | null = null
   setChannelTools(provider: { mcp(conversationId: string): McpServer; tools(conversationId: string): readonly string[]; instructions?(conversationId: string): string | null }): void {
@@ -841,7 +841,7 @@ export class ConversationService {
     if (permissionMode) this.store.setChatOptions(id, { permissionMode })
     if (model || effort || start.account) this.store.setChatOptions(id, { [agent]: { model, effort, ...(start.account ? { account: start.account } : {}) } })
     // The paths as picked, not resolved: the same strings a task stores for them. Not a worktree
-    // Antumi laid out for a delegated member (start.unlisted): no one picks that again.
+    // Starisland laid out for a delegated member (start.unlisted): no one picks that again.
     if (!start.unlisted) this.projects.remember(start.projectGroupPath ? [start.projectGroupPath] : picked)
     // The agent starts once setup ends; a failure shows in its tab, with no first message to tell the agent in.
     if (made.length && setups.length && this.worktreeSetup) {
@@ -1161,7 +1161,7 @@ export class ConversationService {
         if (!parent) await this.remove(child.id)
         else if (parent.archivedAt != null && child.archivedAt == null) await this.archiveDelegates(parent.id)
       } catch (error) {
-        console.error(`[antumi-core] tidying delegated conversation ${child.id} failed`, error)
+        console.error(`[starisland-core] tidying delegated conversation ${child.id} failed`, error)
       }
     }
   }
@@ -1189,7 +1189,7 @@ export class ConversationService {
     if (made.length === 0 || !setup) return
     void setup.requireTrusted(made.map((worktree) => worktree.topLevel))
       .then((setups) => (setups.length ? setup.setUp(id, made, setups) : []))
-      .catch((error: unknown) => console.error('[antumi-core] setup in a restored worktree failed', error))
+      .catch((error: unknown) => console.error('[starisland-core] setup in a restored worktree failed', error))
   }
 
   // An archived conversation takes no message until it is taken out again.
@@ -1630,8 +1630,8 @@ export class ConversationService {
     }
   }
 
-  // A session the agent ran outside Antumi, taken in as a stage that has ended, on that session: the
-  // next start resumes it, as it would a stage of Antumi's own. title: what the session was called.
+  // A session the agent ran outside Starisland, taken in as a stage that has ended, on that session: the
+  // next start resumes it, as it would a stage of Starisland's own. title: what the session was called.
   importStage(id: string, agent: AgentKind, providerSessionId: string | null, transcript: Transcript, title: { text: string; locked: boolean } | null = null, update?: { stageId: string; order: readonly string[] }, origin?: { account?: string | null; backend?: string | null }): Conversation {
     const current = this.get(id)
     if (current.sessionId || this.launching.has(id)) throw new Rejection('conversation-running')
@@ -1973,7 +1973,7 @@ export class ConversationService {
       this.wire?.record(id, stage.id, [{ dir: 'spawn', text: JSON.stringify({ command: command.command, args: command.args, cwd: current.workspacePath }) }])
       if (unsetEnv.length && !(await this.daemon.request('info', {})).features?.includes('unset-env')) {
         ({ env, unsetEnv } = blankProxyUnset({ env, unsetEnv }))
-        if (unsetEnv.length) throw new Rejection('daemon-outdated', '当前运行的 Antumi 后台版本过旧，无法安全隔离环境变量，请重启后台后重试')
+        if (unsetEnv.length) throw new Rejection('daemon-outdated', '当前运行的 Starisland 后台版本过旧，无法安全隔离环境变量，请重启后台后重试')
       }
       // Locked down, it gets none of the daemon's own environment either (the user's keys and tokens).
       const spawned = await agentCliAccess.use(agent, () => {
@@ -2094,7 +2094,7 @@ export class ConversationService {
   }
 
   private failedLaunchRecovery(id: string, error: unknown): void {
-    console.error(`[antumi-core] recovering pending launch of ${id} failed`, error)
+    console.error(`[starisland-core] recovering pending launch of ${id} failed`, error)
   }
 
   private discardFailedLaunch(stage: ConversationStage, sessionId = stage.sessionId): void {
@@ -2105,7 +2105,7 @@ export class ConversationService {
       ? this.store.update(id, { sessionId: null }) : null
     this.store.deleteStage(stage.id)
     void rm(ChatLog.of(this.sessionsRoot, id, stage.id).file, { force: true }).catch((error: unknown) =>
-      console.error(`[antumi-core] removing failed launch log ${stage.id} failed`, error))
+      console.error(`[starisland-core] removing failed launch log ${stage.id} failed`, error))
     const ref = { sessionsRoot: this.sessionsRoot, conversationId: id, stageId: stage.id }
     if (!sessionId || !this.launches.has(sessionId)) {
       void removeLaunch(ref).catch((error: unknown) => this.launchStuck(ref, error))
@@ -2652,7 +2652,7 @@ export class ConversationService {
         await this.stop(id)
         released++
       } catch (error) {
-        console.error('[antumi-core] releasing an idle chat agent failed', error)
+        console.error('[starisland-core] releasing an idle chat agent failed', error)
       }
     }
     return released
@@ -2968,7 +2968,7 @@ export class ConversationService {
     return new Promise((resolve, reject) => this.asks.set(requestId, { resolve: (answer) => resolve(answer.decision), reject }))
   }
 
-  // A question of Antumi's answered as cancelled (the agent went, the stage was replayed) has
+  // A question of Starisland's answered as cancelled (the agent went, the stage was replayed) has
   // nobody left to tell; its waiter learns so here.
   private settleAsks(items: readonly ChatItem[]): void {
     for (const item of items) {
@@ -3417,16 +3417,16 @@ export class ConversationService {
       // their parent; a Windows sweep cannot tell that this known process has finished.
       await this.launchReleases.get(id)
       // Only folders no process is shown to use; the others stay until one is.
-      await this.settleLaunches().catch((error: unknown) => console.error('[antumi-core] settling launch files failed', error))
+      await this.settleLaunches().catch((error: unknown) => console.error('[starisland-core] settling launch files failed', error))
       await rmdir(launchRoot(this.sessionsRoot, id)).catch(() => {})
-      // The folder goes too, unless it still holds the workspace Antumi made, which stays.
+      // The folder goes too, unless it still holds the workspace Starisland made, which stays.
       await rmdir(directory).catch(() => {})
       await rm(this.attachments.pastedTextDir(id), { recursive: true, force: true }).catch(() => {})
       this.store.delete(id)
       this.emit({ type: 'deleted', id })
       if (mentioned?.size) {
         void this.sweeper?.sweep(FREED_ATTACHMENT_GRACE_MS, mentioned)
-          .catch((error: unknown) => console.error('[antumi-core] freeing a deleted conversation\'s images failed', error))
+          .catch((error: unknown) => console.error('[starisland-core] freeing a deleted conversation\'s images failed', error))
       }
     } finally { this.retiring.delete(id) }
   }
@@ -3446,7 +3446,7 @@ export class ConversationService {
     if (!saved) return
     if (message.role === 'assistant' && message.complete) this.store.completePendingUsers(stage.id)
     if (message.role === 'user' && !conversation.titleLocked && conversation.title === '新会话') {
-      // The user's own words name it, not Antumi's note of a branch switch before them.
+      // The user's own words name it, not Starisland's note of a branch switch before them.
       const titleText = plainTeamMentions(withoutBranchSwitchNote(withoutDelegationWritingNote(text)))
       const first = titleText.split(/\r?\n/).map((line) => line.trim().replace(/\s+/g, ' ')).find(Boolean)
       if (first) {
@@ -3481,7 +3481,7 @@ export class ConversationService {
     if (current) {
       const stage = this.store.activeStage(current.id)
       if (stage?.sessionId === sessionId) this.store.endStage(stage.id, stopped ? null : exitCode)
-      void this.importHooks?.after(current.id).catch((error: unknown) => console.error('[antumi-core] observing imported session failed:', error))
+      void this.importHooks?.after(current.id).catch((error: unknown) => console.error('[starisland-core] observing imported session failed:', error))
       this.changed(this.store.update(current.id, { sessionId: null }))
     }
     this.exitWaiters.get(sessionId)?.()
@@ -3514,7 +3514,7 @@ export class ConversationService {
     for (const info of sessions) {
       const owner = info.owner ? parseProcessOwner(info.owner) : null
       if (info.exited || owner?.kind !== 'conversation' || claimed.has(info.sessionId) || pending.has(owner.id) || this.launching.has(owner.id)) continue
-      await this.daemon.request('kill', { sessionId: info.sessionId, force: true }).catch((error: unknown) => console.error(`[antumi-core] stopping unclaimed agent ${info.sessionId} failed`, error))
+      await this.daemon.request('kill', { sessionId: info.sessionId, force: true }).catch((error: unknown) => console.error(`[starisland-core] stopping unclaimed agent ${info.sessionId} failed`, error))
     }
     // A launch whose process exited while core was away goes now; one the daemon no longer knows
     // (a daemon that restarted) is the sweep's to weigh, as the process may still be leaving.
@@ -3536,7 +3536,7 @@ export class ConversationService {
         } else {
           // Still its process's, until it exits; one the daemon says exited goes whatever else fails.
           const launched = { sessionsRoot: this.sessionsRoot, conversationId: conversation.id, stageId: stage.id }
-          if (info.exited) await removeLaunch(launched).catch((error: unknown) => console.error(`[antumi-core] removing launch files of stage ${stage.id} failed`, error))
+          if (info.exited) await removeLaunch(launched).catch((error: unknown) => console.error(`[starisland-core] removing launch files of stage ${stage.id} failed`, error))
           else this.launches.set(info.sessionId, { ...launched, at: stage.startedAt })
           await this.chats.open(this.chatStage(conversation, stage), info.sessionId, this.store.chatOffset(stage.id), false)
           // A question left open across a restart has no browser navigation waiting on it now.
@@ -3544,17 +3544,17 @@ export class ConversationService {
           if (info.exited) this.handleExit(info.sessionId, info.exitCode ?? -1)
         }
       } catch (error) {
-        console.error(`[antumi-core] recovering conversation ${conversation.id} failed`, error)
+        console.error(`[starisland-core] recovering conversation ${conversation.id} failed`, error)
       }
     }
-    await this.settleLaunches(sessions).catch((error: unknown) => console.error('[antumi-core] settling launch files failed', error))
+    await this.settleLaunches(sessions).catch((error: unknown) => console.error('[starisland-core] settling launch files failed', error))
     // Upgrade old summaries once, yielding between logs so lists remain responsive.
     for (const stage of this.store.missingContextStages()) {
       try {
         const items = this.stageChatItems(stage.conversationId, stage.id)
         if (!items.some((item) => item.kind === 'state')) this.store.setStageContext(stage.id, null)
       } catch (error) {
-        console.error(`[antumi-core] restoring context of stage ${stage.id} failed`, error)
+        console.error(`[starisland-core] restoring context of stage ${stage.id} failed`, error)
       }
       await new Promise<void>((resolve) => setImmediate(resolve))
     }
@@ -3574,8 +3574,8 @@ export class ConversationService {
 
   // One that would not go (a file Windows holds) is tried again with the rest.
   private launchStuck(launched: StageRef, error: unknown): void {
-    console.error(`[antumi-core] removing launch files of stage ${launched.stageId} failed`, error)
-    if (!this.doubtTimer) void this.settleLaunches().catch((failure: unknown) => console.error('[antumi-core] settling launch files failed', failure))
+    console.error(`[starisland-core] removing launch files of stage ${launched.stageId} failed`, error)
+    if (!this.doubtTimer) void this.settleLaunches().catch((failure: unknown) => console.error('[starisland-core] settling launch files failed', failure))
   }
 
   // Every stage folder no session here accounts for (one a stage running or starting here holds is
@@ -3611,7 +3611,7 @@ export class ConversationService {
           // One that will not go now (a file Windows holds) is tried again with the rest.
           await removeLaunch(each).catch((error: unknown) => {
             kept.add(dir)
-            console.error(`[antumi-core] removing launch files of stage ${each.stageId} failed`, error)
+            console.error(`[starisland-core] removing launch files of stage ${each.stageId} failed`, error)
           })
         }
       }
@@ -3623,7 +3623,7 @@ export class ConversationService {
       if (kept.size || failed) {
         this.doubtTimer = setTimeout(() => {
           this.doubtTimer = null
-          void this.settleLaunches().catch((error: unknown) => console.error('[antumi-core] settling launch files failed', error))
+          void this.settleLaunches().catch((error: unknown) => console.error('[starisland-core] settling launch files failed', error))
         }, LAUNCH_SWEEP_GRACE_MS)
         this.doubtTimer.unref()
       }
@@ -3634,7 +3634,7 @@ export class ConversationService {
     return this.preparing.has(stageId) || [...this.launches.values()].some((launched) => launched.stageId === stageId)
   }
 
-  // What the user said in a message: of a handoff's, only their note, as Antumi's instruction to read
+  // What the user said in a message: of a handoff's, only their note, as Starisland's instruction to read
   // the file is not theirs and stays out of the title, search and later handoffs.
   private userPart(id: string, text: string): string {
     const handoff = parseHandoffMessage(text)

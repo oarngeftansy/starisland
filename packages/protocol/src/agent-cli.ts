@@ -17,7 +17,7 @@ export const AgentCliStatus = z.object({
   terminalId: z.string().nullable(),
   blockers: z.array(z.string()),
   upgradeCommand: z.string().nullable().optional(),
-  // Set while the installed release, or else the latest, is newer than the one Antumi was checked
+  // Set while the installed release, or else the latest, is newer than the one Starisland was checked
   // with: that release, and the command going back to it where core can prove the installation.
   compatibility: z.object({ checkedVersion: z.string(), newer: z.enum(['current', 'latest']), rollbackCommand: z.string().nullable() }).nullable().optional()
 })

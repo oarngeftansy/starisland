@@ -125,7 +125,7 @@ export type ChannelServiceOptions = {
   // Keeps a picture's bytes, refusing what is not one; its id is what a message is sent with.
   keepImage: (bytes: Uint8Array) => Promise<{ id: string }>
   tasks?: Pick<TaskService, 'createChannelTask'>
-  // The agent a new task takes, as one made in Antumi does; null leaves it for the owner to pick.
+  // The agent a new task takes, as one made in Starisland does; null leaves it for the owner to pick.
   taskAgent?: () => AgentKind | null
   // What follows its tasks back to their threads: told when a question that may have collected
   // tasks is answered, and when the posts of a report are done with.
@@ -488,7 +488,7 @@ export class ChannelService {
     const access = channel.docAccess ?? 'edit'
     if (!doc || access === 'none') return done(text, isError, target)
     const granted = await this.askPlatform({ type: 'grant', channelId: channel.id, token: doc.token, docType: 'docx', user: request.asker, perm: access })
-    const note = granted.ok ? `（Antumi：已给提问人开通这篇文档的${access === 'edit' ? '编辑' : '阅读'}权限，飞书不会另外通知，请在回复里附上链接。）` : `（Antumi：没能给提问人开通权限：${granted.error ?? '未知原因'}。请告诉提问人找主人开通。）`
+    const note = granted.ok ? `（Starisland：已给提问人开通这篇文档的${access === 'edit' ? '编辑' : '阅读'}权限，飞书不会另外通知，请在回复里附上链接。）` : `（Starisland：没能给提问人开通权限：${granted.error ?? '未知原因'}。请告诉提问人找主人开通。）`
     return done(`${text}\n\n${note}`, false, target)
   }
 
@@ -764,8 +764,8 @@ export class ChannelService {
     if (!fresh) return reply({ kind: 'info', text: '已经处理过了。' })
     this.store.eventOutcome(event.channelId, event.eventKey, 'action')
     const cards = this.options.cards
-    if (!cards) return reply({ kind: 'error', text: '请在 Antumi 里处理。' })
-    reply(await cards.click(event).catch(() => ({ kind: 'error' as const, text: '没能处理，请在 Antumi 里查看。' })))
+    if (!cards) return reply({ kind: 'error', text: '请在 Starisland 里处理。' })
+    reply(await cards.click(event).catch(() => ({ kind: 'error' as const, text: '没能处理，请在 Starisland 里查看。' })))
   }
 
   private takesFollowUps(channel: StoredChannel): boolean {

@@ -27,14 +27,14 @@ export type TranscriptSummary = {
   clockless?: boolean
 }
 
-// One thing the transcript shows, as Antumi's chat would: its id is the same on every read.
+// One thing the transcript shows, as Starisland's chat would: its id is the same on every read.
 export type TranscriptEntry = { at: number; item: ChatItemBody }
 // A user message or a turn's final reply, for conversation_messages; ref is its user item's.
 export type TranscriptMessage = { at: number; role: 'user' | 'assistant'; text: string; ref: string }
 
 export type Transcript = { entries: TranscriptEntry[]; messages: TranscriptMessage[] }
 
-// How an agent's own record of the sessions it ran outside Antumi is read.
+// How an agent's own record of the sessions it ran outside Starisland is read.
 export interface TranscriptSource {
   scan(): Promise<TranscriptSummary[]>
   read(file: string, attachments?: AttachmentStore): Promise<Transcript>

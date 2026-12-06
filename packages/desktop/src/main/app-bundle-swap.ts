@@ -44,7 +44,7 @@ async function plistValue(plist: string, key: string): Promise<string> {
   return stdout.trim()
 }
 
-// Copies the app out of the downloaded dmg to the staging path, after checking it is Antumi at the
+// Copies the app out of the downloaded dmg to the staging path, after checking it is Starisland at the
 // version expected and its signature holds. The copy is written by this process, so it carries no
 // quarantine and opens without Gatekeeper's prompt, as the running one did.
 export async function stageFromDmg(dmg: string, bundle: string, version: string): Promise<string> {

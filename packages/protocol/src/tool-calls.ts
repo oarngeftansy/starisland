@@ -71,7 +71,7 @@ export function isSubagent(name: string): boolean {
   return name === 'Task' || name === 'Agent' || name === 'spawnAgent'
 }
 
-// What a subagent was told, and what kind it is, from its call's input: JSON Antumi may have cut
+// What a subagent was told, and what kind it is, from its call's input: JSON Starisland may have cut
 // short, which then stays the prompt as it is.
 export function subagentBrief(input: string | null): { kind: string | null; prompt: string | null } {
   if (!input) return { kind: null, prompt: null }

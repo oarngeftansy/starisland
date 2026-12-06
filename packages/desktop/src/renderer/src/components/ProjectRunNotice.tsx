@@ -1,7 +1,7 @@
 import { t } from '../i18n'
 import { showTerminal, useCore } from '../core-store'
 
-// A project's setup or check that Antumi is running for this conversation: the agent waits on
+// A project's setup or check that Starisland is running for this conversation: the agent waits on
 // setup, and a task is not handed in until its check ends.
 export function ProjectRunNotice({ conversationId }: { conversationId: string }) {
   const running = useCore((state) => state.terminals.find((terminal) => terminal.conversationId === conversationId && terminal.purpose && !terminal.exited))

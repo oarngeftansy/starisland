@@ -352,13 +352,13 @@ export class SquadService {
         const next = work.capability === 'readOnly' && member ? readerMode(member.agent, mode, allowBypass) : mode
         // A member whose agent refuses the switch (one started without leave to bypass, say)
         // finishes this work in the mode it had.
-        await this.chats.followSquadMode(work.conversationId!, next, allowBypass && next === 'bypass').catch((error: unknown) => console.error('[antumi-core] switching squad member mode failed', error))
+        await this.chats.followSquadMode(work.conversationId!, next, allowBypass && next === 'bypass').catch((error: unknown) => console.error('[starisland-core] switching squad member mode failed', error))
       }
       const leader = run.squad.members.find((member) => member.id === run.squad.leaderId)
       // A leader that refuses takes the mode when it next goes on (leaderMode).
       if (leader && run.leaderConversationId) {
         const next = readerMode(leader.agent, mode, allowBypass)
-        await this.chats.followSquadMode(run.leaderConversationId, next, allowBypass && next === 'bypass').catch((error: unknown) => console.error('[antumi-core] switching squad leader mode failed', error))
+        await this.chats.followSquadMode(run.leaderConversationId, next, allowBypass && next === 'bypass').catch((error: unknown) => console.error('[starisland-core] switching squad leader mode failed', error))
       }
       // Told once its members have switched, so the panel never shows one lagging that merely acks.
       return this.announce(this.store.run(id))
@@ -506,7 +506,7 @@ export class SquadService {
       for (const run of this.store.runs().filter((each) => each.state === 'running')) {
         if (this.starting.has(run.taskId)) continue
         void this.serially(run.id, () => this.advance(run.id)).catch((error: unknown) => {
-          console.error('[antumi-core] advancing squad failed', error)
+          console.error('[starisland-core] advancing squad failed', error)
           if (!this.closed) this.announce(this.store.patchRun(run.id, { state: 'paused' }))
         })
       }
@@ -528,7 +528,7 @@ export class SquadService {
       // Setup can take minutes; the rest of core's recovery goes on meanwhile.
       void this.resume(run.taskId).catch((error: unknown) => {
         if (this.closed) return
-        console.error('[antumi-core] recovering squad opening failed', error)
+        console.error('[starisland-core] recovering squad opening failed', error)
         if (this.store.run(run.id).state === 'running') this.announce(this.store.patchRun(run.id, { state: 'paused' }))
       })
     }

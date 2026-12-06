@@ -21,9 +21,9 @@ import { BROWSER_ARGUMENTS, BROWSER_TOOL_SPECS, browserToolsOverCore, type Brows
 import { HISTORY_ARGUMENTS, HISTORY_TOOL_SPECS, historyToolsOverCore, type HistoryTools } from './mcp-history-tools'
 import { TERMINAL_ARGUMENTS, TERMINAL_TOOL_SPECS, terminalToolsOverCore, type TerminalTools } from './mcp-terminal-tools'
 
-// A tools-only MCP server over stdio, giving an agent Antumi's own tools: showing a file it wrote in
-// the chat, the browser Antumi hosts, terminals of its own in the app's panel, and, unless the user
-// turned it off, reading their history in Antumi.
+// A tools-only MCP server over stdio, giving an agent Starisland's own tools: showing a file it wrote in
+// the chat, the browser Starisland hosts, terminals of its own in the app's panel, and, unless the user
+// turned it off, reading their history in Starisland.
 // Messages are newline-delimited JSON-RPC 2.0; stdout is the channel, so logs go to stderr.
 
 const Message = z.object({
@@ -222,7 +222,7 @@ function toolTable({ preview, previewDirectory, browser, bookmarks, images, vide
   if (agents) entries.push(...agents)
   if (teams) entries.push(...teams)
   if (management) entries.push(...management.filter((entry) => !planOnly || entry.spec.annotations.readOnlyHint))
-  // Antumi's list, not the checkout: a planning agent writes to it too.
+  // Starisland's list, not the checkout: a planning agent writes to it too.
   if (todo) entries.push(...todo)
   // Likewise what its agent keeps for next time: a read-only member writes to it too.
   if (memory) entries.push(...memory)
@@ -474,7 +474,7 @@ export async function serveMcp(home: string | undefined, conversationId?: string
   const withCore = async <T>(work: (rpc: RpcConnection) => Promise<T>): Promise<T> => {
     const endpoint = await readCoreEndpoint(home)
     if (!endpoint) {
-      throw new Error('Antumi core 没有运行')
+      throw new Error('Starisland core 没有运行')
     }
     const rpc = await connectRpc(coreUrl(endpoint))
     try {

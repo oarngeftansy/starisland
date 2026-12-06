@@ -15,7 +15,7 @@ export const Terminal = z.object({
   command: z.string().nullable().optional(),
   exited: z.boolean().optional(),
   exitCode: z.number().int().nullable().optional(),
-  // A project's own command Antumi ran in a worktree (ProjectConfig), not the agent's.
+  // A project's own command Starisland ran in a worktree (ProjectConfig), not the agent's.
   purpose: z.enum(['setup', 'check']).nullable().optional()
 })
 export type Terminal = z.infer<typeof Terminal>
@@ -48,7 +48,7 @@ export const TerminalOutput = z.object({
 })
 export type TerminalOutput = z.infer<typeof TerminalOutput>
 
-// How a run went: started in a terminal, or waiting on the user (Antumi asks where the agent does
+// How a run went: started in a terminal, or waiting on the user (Starisland asks where the agent does
 // not), or refused by them.
 export const TerminalRun = z.discriminatedUnion('outcome', [
   z.object({ outcome: z.literal('started'), terminal: Terminal }),
@@ -63,7 +63,7 @@ export type TerminalToolKind = (typeof TERMINAL_TOOLS)[number]
 export function terminalToolName(kind: TerminalToolKind): string {
   return `terminal_${kind}`
 }
-// Antumi's own question, as an approval, before it runs an agent's command where the agent asks
+// Starisland's own question, as an approval, before it runs an agent's command where the agent asks
 // nothing for MCP tools (Codex).
 export const TERMINAL_RUN_TOOL = 'antumi_terminal_run'
 export function isTerminalRunTool(tool: string): boolean {

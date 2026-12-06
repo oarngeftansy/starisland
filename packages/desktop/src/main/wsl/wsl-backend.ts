@@ -42,7 +42,7 @@ export type WslBackendOptions = {
 export type WslBackendStart = { ok: true; place: WslBackendPlace; endpoint: CoreEndpoint } | { ok: false; problem: WslBackendProblem }
 
 // The distro as the backend needs it: there, WSL 2, x64, with a login shell, and a Node new enough:
-// its own, else the one Antumi installs there.
+// its own, else the one Starisland installs there.
 export async function findWslBackendPlace(distro: string, folder: string, host: WslHost = nodeWslHost, fetchNode: FetchNode | null = null): Promise<{ ok: true; place: WslBackendPlace } | { ok: false; problem: WslBackendProblem }> {
   const problem = (found: WslBackendProblem) => ({ ok: false as const, problem: found })
   const listed = await listDistros(host)

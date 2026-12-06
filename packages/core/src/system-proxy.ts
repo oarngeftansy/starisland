@@ -200,7 +200,7 @@ export function currentProxyFor(url: string): string | null {
 export async function useSystemProxy(host: ProxyHost = thisHost): Promise<void> {
   const refresh = async () => {
     const next = await readProxySettings(host)
-    if (JSON.stringify(next) !== JSON.stringify(current)) console.log(`[antumi-core] proxy for its own requests: ${redactProxyUrl(next.https ?? next.http) ?? 'none'}`)
+    if (JSON.stringify(next) !== JSON.stringify(current)) console.log(`[starisland-core] proxy for its own requests: ${redactProxyUrl(next.https ?? next.http) ?? 'none'}`)
     current = next
   }
   await refresh()

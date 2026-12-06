@@ -267,7 +267,7 @@ export class SourceInvestigationService {
       void this.tick()
     } catch (error) {
       this.failures.set(investigationInstance(snapshot.provider, snapshot.instance), error instanceof Error ? error.message : String(error))
-      console.error('[antumi-core] automatic investigation discovery failed:', error)
+      console.error('[starisland-core] automatic investigation discovery failed:', error)
       this.announce(snapshot.provider, snapshot.instance)
     }
   }
@@ -477,7 +477,7 @@ export class SourceInvestigationService {
     const pass = async () => {
       do { this.rerun = false; await this.pass() } while (this.rerun && !this.stopped)
     }
-    this.ticking = pass().catch((error: unknown) => console.error('[antumi-core] automatic investigation pass failed:', error))
+    this.ticking = pass().catch((error: unknown) => console.error('[starisland-core] automatic investigation pass failed:', error))
       .finally(() => {
         this.ticking = null
         // Asked for between the last pass and here, after the loop stopped looking.
@@ -488,7 +488,7 @@ export class SourceInvestigationService {
   private async pass(): Promise<void> {
     for (const run of this.store.waiting()) {
       if (run.reason === SOURCE_RUN_STOPPED) this.restop(run)
-      else if (run.reason === SOURCE_RUN_AWAITING_REPLY) void this.awaitReply(run.id).catch((error: unknown) => console.error('[antumi-core] waiting on a reply on the issue failed:', error))
+      else if (run.reason === SOURCE_RUN_AWAITING_REPLY) void this.awaitReply(run.id).catch((error: unknown) => console.error('[starisland-core] waiting on a reply on the issue failed:', error))
       else this.resume(run)
     }
     for (const run of this.store.active()) this.observe(run)
@@ -579,16 +579,16 @@ export class SourceInvestigationService {
       if (!snapshot?.healthy || snapshot.binding !== run.binding) return
       this.imageDownloads.add(run.id)
       void (this.deps.resumeImages?.(run) ?? Promise.resolve())
-        .catch((error: unknown) => console.error('[antumi-core] recovering investigation images failed:', error))
+        .catch((error: unknown) => console.error('[starisland-core] recovering investigation images failed:', error))
         .finally(() => { this.images(run.id, false); this.changed() })
     }
     // The go-ahead after a stop is not in yet: the agent was not idle because its work was done.
     if (run.continueRef && this.deps.sent && !this.deps.sent(run.id, run.continueRef)) {
-      void this.sendContinue(run).catch((error: unknown) => console.error('[antumi-core] going on with an investigation failed:', error))
+      void this.sendContinue(run).catch((error: unknown) => console.error('[starisland-core] going on with an investigation failed:', error))
       return
     }
     if (!run.imagesPending && this.deps.idle(run.id)) { this.finish(run); return }
-    if (run.status === 'running') void this.check(run.id).catch((error: unknown) => console.error('[antumi-core] checking an investigation\'s issue failed:', error))
+    if (run.status === 'running') void this.check(run.id).catch((error: unknown) => console.error('[starisland-core] checking an investigation\'s issue failed:', error))
   }
   // The turn ended with the analysis's answer. One that needs input asks on the issue where the
   // source has that on; off, it ends as it always did, waiting on the user with its task.
@@ -597,7 +597,7 @@ export class SourceInvestigationService {
     const report = questions?.wanted(run.provider, run.instance) ? this.deps.report?.(run.id) : null
     if (questions && report?.outcome === 'needs_input' && report.question && !questions.handled(run.id, 'analysis', report.updatedAt)) {
       this.update(run, { status: 'waiting-user', reason: SOURCE_RUN_AWAITING_REPLY, message: '正在事项上提问', canRetry: false })
-      void this.awaitReply(run.id).catch((error: unknown) => console.error('[antumi-core] asking on the issue failed:', error))
+      void this.awaitReply(run.id).catch((error: unknown) => console.error('[starisland-core] asking on the issue failed:', error))
       return
     }
     if (report?.outcome === 'blocked') { this.update(run, { status: 'completed', reason: 'blocked', message: blockedMessage(report.blocker ?? report.text) }); return }
@@ -711,7 +711,7 @@ export class SourceInvestigationService {
   }
   private stopTurn(id: string): Promise<void> {
     const stopping: Promise<void> = (this.deps.stopTurn?.(id) ?? Promise.resolve())
-      .catch((error: unknown) => console.error('[antumi-core] stopping an investigation whose issue changed failed:', error))
+      .catch((error: unknown) => console.error('[starisland-core] stopping an investigation whose issue changed failed:', error))
       .finally(() => { if (this.stopping.get(id) === stopping) this.stopping.delete(id) })
     this.stopping.set(id, stopping)
     return stopping
@@ -719,7 +719,7 @@ export class SourceInvestigationService {
   // The history beside the record: failing to write it never holds up what it records.
   private event(id: string, kind: string, detail: Record<string, unknown>, at?: number): void {
     try { this.deps.events?.append(id, kind, detail, at) }
-    catch (error) { console.error('[antumi-core] recording a source run event failed:', error) }
+    catch (error) { console.error('[starisland-core] recording a source run event failed:', error) }
   }
   private async sendContinue(run: InvestigationRun): Promise<void> {
     const ref = run.continueRef
@@ -751,7 +751,7 @@ export class SourceInvestigationService {
       catch (error) { throw new Rejection('agent-exited', `Agent 没能重新启动，请稍后再点继续：${error instanceof Error ? error.message : String(error)}`) }
       finally { this.resuming.delete(run.id) }
     }
-    if (this.stopped) throw new Rejection('core-stopping', 'Antumi 正在退出')
+    if (this.stopped) throw new Rejection('core-stopping', 'Starisland 正在退出')
     const facts = await this.deps.checks?.facts(run, `analysis:${run.id}`) ?? null
     if (this.stopped) return
     const current = this.require(run.id)

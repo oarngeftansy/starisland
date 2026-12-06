@@ -27,7 +27,7 @@ export type WorktreeTasks = {
   forgetWorktree(taskId: string, worktreePath: string): void
 }
 
-// The conversations outside any task, whose projects may be worktrees Antumi laid out for them;
+// The conversations outside any task, whose projects may be worktrees Starisland laid out for them;
 // a delegated member's among them, whose worktree is the call's while that is open. Letting go of
 // a call's worktree tells the call, which then knows not to look for it.
 export type WorktreeConversations = {
@@ -59,10 +59,10 @@ async function entries(dir: string): Promise<string[]> {
   return readdir(dir).catch(() => [])
 }
 
-// Antumi lays worktrees out as <root>/<task>/<project>, planning checkouts as
+// Starisland lays worktrees out as <root>/<task>/<project>, planning checkouts as
 // <root>/<task>/.planning/<project>; a task folder that is itself a worktree is the older layout.
 // In a strict root, a folder the user picked that may hold more, only folders named by a short id
-// are Antumi's: a worktree of the user's own there is never listed, nor ever cleaned.
+// are Starisland's: a worktree of the user's own there is never listed, nor ever cleaned.
 const SHORT_ID = /^[0-9a-f]{8}$/i
 async function folders(root: string, strict: boolean): Promise<Folder[]> {
   const found: Folder[] = []
@@ -173,7 +173,7 @@ export class WorktreeService {
     const tasks = new Map(this.tasks.list().map((task) => [task.id, task]))
     const results: WorktreeCleanResult[] = []
     for (const requested of paths) {
-      // Only a worktree Antumi laid out, as the list found it, is ever removed.
+      // Only a worktree Starisland laid out, as the list found it, is ever removed.
       const worktree = current.get(path.normalize(requested)) ?? byReal.get(await realpath(requested).catch(() => path.normalize(requested)))
       if (!worktree) {
         results.push({ path: requested, removed: false, reason: 'worktree-not-found' })
@@ -213,7 +213,7 @@ export class WorktreeService {
     if (worktree.agentCall) await this.conversations.worktreeRemoved?.(worktree.agentCall.id).catch(() => {})
     if (kept) this.conversations.worktreeCleaned?.(kept)
     this.sizes.delete(worktree.path)
-    // Folders Antumi made for it go when nothing else is left in them; the root it is under stays.
+    // Folders Starisland made for it go when nothing else is left in them; the root it is under stays.
     const root = await this.roots.rootOf(worktree.path)
     for (let dir = path.dirname(worktree.path); root && dir.startsWith(root + path.sep); dir = path.dirname(dir)) {
       if (await rmdir(dir).then(() => false, () => true)) break
@@ -227,7 +227,7 @@ export class WorktreeService {
     return head ? { dir: await realpath(worktree.path).catch(() => worktree.path), repo, branch: worktree.branch, head } : null
   }
 
-  // The worktrees to clean of Antumi's own accord: no task's, planning checkout's or delegation's, but
+  // The worktrees to clean of Starisland's own accord: no task's, planning checkout's or delegation's, but
   // an archived conversation's put away before `before`, or one left by a deleted task or
   // conversation untouched since then; and only if it provably holds nothing, ignored files included.
   async idle(before: number): Promise<string[]> {

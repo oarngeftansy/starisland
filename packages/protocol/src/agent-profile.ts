@@ -19,7 +19,7 @@ export const AgentProfileFields = z.object({
   modelProvider: ModelProviderId.nullable().default(null),
   capability: z.enum(['readOnly', 'develop']).default('readOnly'),
   // What a developing profile works in when delegated to, whatever the caller's mode; null, the
-  // caller's (feature agent-profile-delegation-mode). Only the user sets it: Antumi's MCP tools don't.
+  // caller's (feature agent-profile-delegation-mode). Only the user sets it: Starisland's MCP tools don't.
   delegationMode: DelegationMode.nullable().default(null),
   skills: z.array(SkillRef).max(100).nullable().default(null),
   mcpServers: z.array(z.string().min(1).max(200)).max(100).nullable().default(null),

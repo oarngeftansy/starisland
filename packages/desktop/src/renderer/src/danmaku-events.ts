@@ -351,7 +351,7 @@ export class DanmakuActivityTracker {
     this.latest = current
     const running = [...current.values()].filter((item) => item.state === 'running' || item.state === 'awaiting')
 
-    // First snapshot primes baseline so opening Antumi never blasts historical finished tasks.
+    // First snapshot primes baseline so opening Starisland never blasts historical finished tasks.
     if (!this.primed) {
       this.primed = true
       for (const [key, item] of current) {

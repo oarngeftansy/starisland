@@ -19,10 +19,10 @@ import { referencePathIn } from '../../reference-paths'
 
 // Codex's app-server protocol (`codex app-server`): JSON-RPC over stdio without the jsonrpc field,
 // as codex-cli 0.156.1 speaks it. `codex app-server generate-ts` prints the full schema; this reads
-// only the part Antumi uses, loosely, since the server is marked experimental.
+// only the part Starisland uses, loosely, since the server is marked experimental.
 
 const MAX_PATCH = 50_000
-// How Antumi names itself to Codex, which keeps it as the originator of each thread it starts.
+// How Starisland names itself to Codex, which keeps it as the originator of each thread it starts.
 export const CODEX_CLIENT_NAME = 'antumi'
 
 const Id = z.union([z.string(), z.number()])
@@ -180,7 +180,7 @@ const SkillEntry = z.looseObject({
   path: z.string(),
   enabled: z.boolean().optional()
 })
-// The requests that start a turn: a message, and the commands Antumi offers.
+// The requests that start a turn: a message, and the commands Starisland offers.
 const TURN_METHODS: ReadonlySet<string> = new Set(['turn/start', 'thread/compact/start', 'review/start'])
 // The text of a turn/start or turn/steer's input, its text parts joined.
 function inputText(params: unknown): string {
@@ -259,7 +259,7 @@ const McpToolApproval = z.looseObject({
   })
 })
 const Decision = z.looseObject({ decision: z.unknown().optional(), answers: z.record(z.string(), z.unknown()).optional() })
-// userMcp: Antumi's mark, in the log, that the server was one of the user's it handed Codex.
+// userMcp: Starisland's mark, in the log, that the server was one of the user's it handed Codex.
 const McpStartup = z.looseObject({ name: z.string(), status: z.string(), userMcp: z.boolean().optional() })
 const Answers = z.looseObject({ answers: z.array(z.string()).catch([]) })
 
@@ -279,7 +279,7 @@ type Pending = {
 
 type Sandbox = 'workspace-write' | 'read-only' | 'danger-full-access'
 
-// Antumi's permission modes as Codex's approval policy and sandbox. acceptEdits is what the Codex
+// Starisland's permission modes as Codex's approval policy and sandbox. acceptEdits is what the Codex
 // TUI starts with: the sandbox lets it write the workspace, and it asks when it wants out. It may
 // also reach the network, as Claude Code in the same mode does: closed, every install or fetch
 // failed first and then asked to leave the sandbox anyway, and config.toml, where the TUI turns it
@@ -315,7 +315,7 @@ function sandboxName(type: string | undefined): Sandbox | null {
   }
 }
 
-// Antumi's name for a policy and sandbox, or Codex's own words for a pairing it has no name for.
+// Starisland's name for a policy and sandbox, or Codex's own words for a pairing it has no name for.
 export function codexMode(approvalPolicy: unknown, sandbox: Sandbox | null): string | null {
   if (typeof approvalPolicy !== 'string' || !sandbox) return null
   const found = Object.entries(CODEX_MODES).find(([, mode]) => mode.approvalPolicy === approvalPolicy && mode.sandbox === sandbox)
@@ -496,7 +496,7 @@ const WRITER_CONFLICT_TEXT = '这条会话的 Codex 线程正被别处占用：C
 export class CodexAppServer implements ChatDriver {
   readonly items: ChatItems
   private readonly antumi: AntumiRequests
-  // Antumi's own requests by id, to know what each response answers.
+  // Starisland's own requests by id, to know what each response answers.
   private readonly requests = new Map<string, string>()
   private initSent = false
   private initialized = false
@@ -615,7 +615,7 @@ export class CodexAppServer implements ChatDriver {
         this.antumi.apply(record)
         break
       case 'answer':
-        // A plan put aside (see waitingPlans); any other answer is to Antumi's own question.
+        // A plan put aside (see waitingPlans); any other answer is to Starisland's own question.
         if (this.pending.get(record.requestId)?.kind === 'plan') this.resolve(record.requestId, record.resolution, null, record.at)
         else this.antumi.apply(record)
         break
@@ -634,14 +634,14 @@ export class CodexAppServer implements ChatDriver {
   due(): unknown[] {
     if (this.exited) return []
     const frames: unknown[] = [
-      ...[...this.unanswered.values()].map((id) => ({ id, error: { code: -32601, message: 'Antumi does not handle this request' } })),
+      ...[...this.unanswered.values()].map((id) => ({ id, error: { code: -32601, message: 'Starisland does not handle this request' } })),
       ...[...this.refused.values()].map((id) => ({ id, result: { decision: 'decline' } }))
     ]
     if (!this.initSent) {
       frames.push({
         id: 'antumi-init',
         method: 'initialize',
-        params: { clientInfo: { name: CODEX_CLIENT_NAME, title: 'Antumi', version: '0.1.0' }, capabilities: { experimentalApi: true, requestAttestation: false } }
+        params: { clientInfo: { name: CODEX_CLIENT_NAME, title: 'Starisland', version: '0.1.0' }, capabilities: { experimentalApi: true, requestAttestation: false } }
       })
       return frames
     }
@@ -882,8 +882,8 @@ export class CodexAppServer implements ChatDriver {
     return kept.includes(method) ? stripImageBytes(this.withKeptImages(withoutDrawnBytes(parsed.data))) : null
   }
 
-  // Codex reports every server it starts, its own config's too; only the user's that Antumi handed
-  // it are Antumi's to point out, which a stage rebuilt from its log knows by the mark.
+  // Codex reports every server it starts, its own config's too; only the user's that Starisland handed
+  // it are Starisland's to point out, which a stage rebuilt from its log knows by the mark.
   private unreachableUserMcp(startup: z.infer<typeof McpStartup>): boolean {
     return startup.status === 'failed' && (startup.userMcp === true || (this.options.userMcp ?? []).some((server) => server.name === startup.name))
   }
@@ -1126,7 +1126,7 @@ export class CodexAppServer implements ChatDriver {
     }
   }
 
-  // A subagent's thread streams on the connection Antumi opened: its calls and replies are not this
+  // A subagent's thread streams on the connection Starisland opened: its calls and replies are not this
   // chat's. Whether a request it made was resolved still is, as the request shows here.
   private childThread(method: string, params: unknown): string | null {
     if (!this.threadId || method === 'serverRequest/resolved') return null
@@ -1492,7 +1492,7 @@ export class CodexAppServer implements ChatDriver {
       // An edit of a reference project is refused here, whoever would have answered it.
       const fenced = referencePathIn(this.options.references ?? [], files, this.options.cwd)
       if (fenced) {
-        this.items.put({ id: `a:${requestId}`, kind: 'approval', requestId, tool: 'fileChange', title, detail: `参考项目只读，Antumi 已拒绝修改 ${fenced}`, toolItemId: request.itemId ? `t:${request.itemId}` : null, decisions: ['allow', 'deny'], resolution: 'denied' }, at)
+        this.items.put({ id: `a:${requestId}`, kind: 'approval', requestId, tool: 'fileChange', title, detail: `参考项目只读，Starisland 已拒绝修改 ${fenced}`, toolItemId: request.itemId ? `t:${request.itemId}` : null, decisions: ['allow', 'deny'], resolution: 'denied' }, at)
         this.refused.set(requestId, rawId)
         return
       }
@@ -1518,7 +1518,7 @@ export class CodexAppServer implements ChatDriver {
   }
 
   // Once, this run (where Codex offers to remember it for the session), or no. Remembering it
-  // always is left out: Codex would keep that in its own config, outside what Antumi can show.
+  // always is left out: Codex would keep that in its own config, outside what Starisland can show.
   private mcpToolApproval(requestId: string, rawId: string | number, request: z.infer<typeof McpToolApproval>, method: string, params: unknown, at: number): void {
     const call = this.mcpCalls.get(request.serverName)
     const tool = call?.tool ?? /"([^"]+)"/.exec(request.message)?.[1] ?? null

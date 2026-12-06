@@ -14,7 +14,7 @@ import { traeDialect } from './trae-dialect'
 
 const execute = promisify(execFile)
 
-// TRAE CLI 2.0, whose ACP server Antumi was verified against at 0.217.0; 1.0 speaks none.
+// TRAE CLI 2.0, whose ACP server Starisland was verified against at 0.217.0; 1.0 speaks none.
 export function traeCompatible(version: string | null): boolean {
   if (!version) return false
   const [major = 0, minor = 0] = version.split('.').map(Number)
@@ -107,7 +107,7 @@ export async function traeCatalog(cwd: string): Promise<ChatCatalog | null> {
 // Its official installer: into ~/.local/bin on macOS and Linux, asking before it adds that to the
 // shell's PATH; into %LOCALAPPDATA%/Programs/TraeCLI/bin on Windows, by its own PowerShell script
 // (it publishes Windows builds, x86_64 and arm64). Both leave automatic updates on, which
-// `traecli update` and Antumi's own update need.
+// `traecli update` and Starisland's own update need.
 export function traeInstallation(platform: NodeJS.Platform): AgentCliInstallation {
   if (platform === 'win32') return { agent: 'trae', shell: 'powershell', command: 'irm https://trae.cn/trae-cli/install_v2.ps1 | iex' }
   return { agent: 'trae', shell: 'bash', command: 'sh -c "$(curl -fsSL https://trae.cn/trae-cli/install_v2.sh)"' }

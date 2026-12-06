@@ -20,7 +20,7 @@ export function cliStatusText(status: AgentCliStatus): string {
   }
 }
 
-// What to say of a release Antumi was not checked with, before the way back.
+// What to say of a release Starisland was not checked with, before the way back.
 export function cliCompatibilityText(compatibility: NonNullable<AgentCliStatus['compatibility']>, latest: string | null): string {
   const checked = compatibility.checkedVersion
   return compatibility.newer === 'latest' && latest ? t('agentCli.uncheckedLatest', { checked, latest }) : t('agentCli.uncheckedCurrent', { checked })

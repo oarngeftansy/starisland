@@ -6,7 +6,7 @@ import { z } from 'zod'
 import type { AgentMcpServer } from '../../agent-command'
 
 // omp's ACP connects only the MCP servers the client sends, never those its own mcp.json files
-// name (Orca's src/main/omp/omp-mcp-servers.ts found the same): so Antumi reads them as omp's
+// name (Orca's src/main/omp/omp-mcp-servers.ts found the same): so Starisland reads them as omp's
 // terminal would, and sends them beside its own.
 
 const Strings = z.array(z.unknown()).catch([]).transform((values) => values.filter((value) => typeof value === 'string'))

@@ -60,7 +60,7 @@ export function markdownThemeCss(css: string, scope: string): { css: string; err
     walk(ast, { visit: 'Declaration', enter: (node, item, list) => {
       if (readingProperties.has(ident.decode(node.property).toLowerCase())) list.remove(item)
     } })
-    // Imported media queries follow Antumi's chosen mode, including a settings draft preview.
+    // Imported media queries follow Starisland's chosen mode, including a settings draft preview.
     walk(ast, { visit: 'Atrule', leave: (node: Atrule) => {
       if (!node.prelude) return
       const mode = /:(light|dark)\)/.exec(generate(node.prelude))?.[1]

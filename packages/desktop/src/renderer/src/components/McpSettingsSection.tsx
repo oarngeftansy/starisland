@@ -351,7 +351,7 @@ function ImportPanel({ onDone }: { onDone: (imported: string[]) => void }) {
   )
 }
 
-// The user's MCP servers: handed at each start to the agents picked for each, beside Antumi's own,
+// The user's MCP servers: handed at each start to the agents picked for each, beside Starisland's own,
 // with nothing written into the agents' own configuration.
 export function McpSettingsSection() {
   const connected = useCore((s) => s.connection === 'connected')

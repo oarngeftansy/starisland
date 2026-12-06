@@ -1,4 +1,4 @@
-// The note Antumi puts before the user's next message once they switch a project's branch, so the
+// The note Starisland puts before the user's next message once they switch a project's branch, so the
 // agent rereads what changed. Clients show the user's part alone: the note is for the agent.
 const PREFIX = '（我切换了分支：'
 const SUFFIX = '。文件已经变了，需要时请重新读。）'

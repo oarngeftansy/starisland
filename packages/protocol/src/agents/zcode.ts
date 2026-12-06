@@ -1,8 +1,8 @@
 import type { AgentDescriptor } from './agent-descriptor'
 
-// Antumi's modes are ZCode's collaboration modes: ask is its build mode, auto its guarded mode
+// Starisland's modes are ZCode's collaboration modes: ask is its build mode, auto its guarded mode
 // ("autonomous"), bypass its yolo; plan is its plan flag over build, and readOnly build with every
-// file edit refused by Antumi.
+// file edit refused by Starisland.
 export const zcode: AgentDescriptor = {
   translations: { en: {
     modes: {
@@ -32,7 +32,7 @@ export const zcode: AgentDescriptor = {
   discussionMode: 'readOnly',
   readOnlyMode: 'readOnly',
   unattendedModes: ['auto', 'acceptEdits'],
-  // skills: it loads skills from its own settings file, which Antumi leaves alone.
+  // skills: it loads skills from its own settings file, which Starisland leaves alone.
   // managedSteer: a message it could not work into the turn it runs once the turn is over, which
   // may be after a delegation handed its result back.
   capabilities: { unattended: true, bypass: true, autoMode: true, pathMentions: false, optionsWhileBusy: true, skills: false, userMcp: true, modelProviders: ['anthropic', 'openai-chat', 'openai-responses'], accounts: false },

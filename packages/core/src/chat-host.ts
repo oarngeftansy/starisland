@@ -649,7 +649,7 @@ export class ChatHost {
     live.lastActive = record.at
   }
 
-  // Antumi's own question to the user, put to the running stage as an approval: logged first like
+  // Starisland's own question to the user, put to the running stage as an approval: logged first like
   // everything else, so a replay shows it, and answered through answer() rather than the agent.
   ask(conversationId: string, ask: AntumiAsk): string {
     const live = this.running(conversationId)
@@ -666,7 +666,7 @@ export class ChatHost {
     this.flush(live)
   }
 
-  // Antumi's questions a replayed stage left open: nothing waits on them any more.
+  // Starisland's questions a replayed stage left open: nothing waits on them any more.
   cancelAsks(conversationId: string): void {
     const live = this.liveOf(conversationId)
     if (!live) return
@@ -727,7 +727,7 @@ export class ChatHost {
     await Promise.all(sent)
   }
 
-  // A note of Antumi's own in the running chat.
+  // A note of Starisland's own in the running chat.
   note(conversationId: string, level: 'info' | 'warning' | 'error', text: string): void {
     const live = this.running(conversationId)
     this.record(live, { dir: 'note', at: this.now(), level, text })
@@ -1129,7 +1129,7 @@ export class ChatHost {
       if (live.silence) live.silence.noticed = true
       this.record(live, {
         dir: 'note', at: this.now(), id: `silent:${ref}`, level: 'warning',
-        text: `${agentDescriptor(live.agent).label} 已有 5 分钟没有新的可见进展（上次进展：${new Date(at).toISOString()}）。它可能仍在思考或等待服务响应；可以继续等待，也可以停止本轮。Antumi 不会自动重发。`
+        text: `${agentDescriptor(live.agent).label} 已有 5 分钟没有新的可见进展（上次进展：${new Date(at).toISOString()}）。它可能仍在思考或等待服务响应；可以继续等待，也可以停止本轮。Starisland 不会自动重发。`
       })
       this.flush(live)
     }, SILENCE_NOTICE_MS)
@@ -1185,7 +1185,7 @@ export class ChatHost {
     live.watch = null
     // Stopped by the user while it was still silent: what is left to offer is a retry.
     if (watch.noticed && !watch.stalled && watch.firstFrameAt === null) {
-      this.stallNotice(live, watch, 'warning', `${agentDescriptor(live.agent).label} 一直没有回应，这一轮已停止。Antumi 不会自动重发，以免重复执行已经开始的操作。`, 'retry')
+      this.stallNotice(live, watch, 'warning', `${agentDescriptor(live.agent).label} 一直没有回应，这一轮已停止。Starisland 不会自动重发，以免重复执行已经开始的操作。`, 'retry')
     }
   }
 
@@ -1206,7 +1206,7 @@ export class ChatHost {
     if (this.lives.get(live.sessionId) !== live || live.watch !== watch || watch.firstFrameAt !== null) return
     watch.timer = null
     watch.stalled = true
-    this.stallNotice(live, watch, 'warning', `${agentDescriptor(live.agent).label} ${Math.round(timeout / 1000)} 秒没有回应，本轮正在停止。Antumi 不会自动重发，以免重复执行已经开始的操作。`, 'retry')
+    this.stallNotice(live, watch, 'warning', `${agentDescriptor(live.agent).label} ${Math.round(timeout / 1000)} 秒没有回应，本轮正在停止。Starisland 不会自动重发，以免重复执行已经开始的操作。`, 'retry')
     this.trace(live, 'first-frame-timeout', watch)
     let frames: unknown[] = []
     try {

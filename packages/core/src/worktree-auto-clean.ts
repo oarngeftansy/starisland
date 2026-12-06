@@ -35,7 +35,7 @@ export class WorktreeAutoClean {
   // How many it removed; one sweep at a time.
   sweep(): Promise<number> {
     this.sweeping ??= this.run().catch((error: unknown) => {
-      console.error('[antumi-core] worktree cleaning failed', error)
+      console.error('[starisland-core] worktree cleaning failed', error)
       return 0
     }).finally(() => { this.sweeping = null })
     return this.sweeping

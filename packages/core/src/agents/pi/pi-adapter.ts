@@ -42,12 +42,12 @@ export const pi: AgentAdapter = {
   session: { preassignedId: false, folderBound: true, nativeFork: 'latest' },
   // It loads its extensions and starts its MCP servers before it answers.
   startTimeoutMs: 60_000,
-  // Pi asks nothing, Antumi's terminal tools included, so Antumi asks in the chat.
+  // Pi asks nothing, Starisland's terminal tools included, so Starisland asks in the chat.
   mcpApproval: 'antumi',
   catalog: piCatalog,
   detect: detectPi,
   installation: piInstallation,
-  // Antumi's MCP server and modes come with its extension, which this start writes. The server
+  // Starisland's MCP server and modes come with its extension, which this start writes. The server
   // reports once Pi has listed its tools, which the first message waits for.
   launch: {
     mcp: (server, stage) => mcpServerReporting(server, readyFile(stage), stage.planOnly, true),
@@ -63,7 +63,7 @@ export const pi: AgentAdapter = {
     },
     ready: async (stage, signal) => {
       if (!await mcpReadyWithin(readyFile(stage), MCP_WAIT_MS, signal)) {
-        throw new Rejection('pi-mcp-unavailable', 'Pi 启动时未能连接 Antumi MCP。可在「设置 → 调试」开启原始数据记录后重试')
+        throw new Rejection('pi-mcp-unavailable', 'Pi 启动时未能连接 Starisland MCP。可在「设置 → 调试」开启原始数据记录后重试')
       }
     },
     recovery: {

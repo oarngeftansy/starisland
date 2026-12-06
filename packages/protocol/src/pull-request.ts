@@ -111,7 +111,7 @@ export const PullRequestLink = z.object({
 export type PullRequestLink = z.infer<typeof PullRequestLink>
 
 // Why a branch cannot have a pull request opened for it, the first that applies, in this order.
-// not-github: origin is on no host Antumi can open one on (github.com, or a GitLab it has a
+// not-github: origin is on no host Starisland can open one on (github.com, or a GitLab it has a
 // credential for); the id is kept from when it was GitHub alone. auth: no credential for the host
 // on this machine, which asking the host for the rest would need. existing-pr: one is open or
 // merged for the branch already, given in `existing`. dirty: changes not committed, which the pull
@@ -155,7 +155,7 @@ export function mergeMethodsFor(host: PullRequestHostKind): readonly PullRequest
 export const PullRequestHandoffKind = z.enum(['checks', 'reviews'])
 export type PullRequestHandoffKind = z.infer<typeof PullRequestHandoffKind>
 
-// Antumi's MCP tools for the agent of a task: what its pull requests stand at, and opening one,
+// Starisland's MCP tools for the agent of a task: what its pull requests stand at, and opening one,
 // which the user confirms in the chat first where the agent asks nothing for MCP tools.
 export const PULL_REQUEST_TOOLS = {
   status: 'antumi_pull_request_status',

@@ -35,7 +35,7 @@ export function computeSafeBounds(viewport: { width: number; height: number }, b
     const bh = box.bottom - box.top
     if (bw <= 0 || bh <= 0) continue
 
-    // Native browser docked on the right side (the standard Antumi utility dock layout).
+    // Native browser docked on the right side (the standard Starisland utility dock layout).
     const rightSpace = box.left
     const topSpace = box.top
     if (box.left >= viewport.width * 0.25 && rightSpace >= MIN_STAGE_WIDTH) {

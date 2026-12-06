@@ -135,7 +135,7 @@ await mkdir(paths.sessions, { recursive: true, mode: 0o700 })
 await mkdir(paths.browser, { recursive: true, mode: 0o700 })
 await mkdir(paths.skills, { recursive: true, mode: 0o700 })
 
-// Before anything opens it: no database yet means this home has never run Antumi.
+// Before anything opens it: no database yet means this home has never run Starisland.
 const freshInstall = (await stat(paths.database).catch(() => null)) === null
 // TaskStore first: its migrations create every table the other stores read.
 const store = new TaskStore(paths.database)
@@ -227,7 +227,7 @@ const conversations = new ConversationService(
         if (event.type === 'changed') wechat?.conversationChanged(event.conversation.id)
         else if (event.type === 'deleted') wechat?.conversationChanged(event.id)
         else wechat?.observe(event.conversationId, event.items)
-      } catch { console.error('[antumi-core] WeChat remote could not process a conversation event') }
+      } catch { console.error('[starisland-core] WeChat remote could not process a conversation event') }
     })
     const watchers = (id: string) => [...(server?.connections ?? [])].filter((c) => c.watching.has(id))
     // One opened for a chat platform's asker is no client's to list: nobody is told of it but the
@@ -266,7 +266,7 @@ const conversations = new ConversationService(
       memoryNotes.forget(event.id)
       memories.forgetConversation(event.id)
       void browser.closeForConversation(event.id)
-      void profiles.forgetCalls(event.id).catch((error: unknown) => console.error('[antumi-core] forgetting agent calls failed', error))
+      void profiles.forgetCalls(event.id).catch((error: unknown) => console.error('[starisland-core] forgetting agent calls failed', error))
     }
     else if (event.type === 'workFailed') notifyWorkFailure(event.notice)
     else if (event.type === 'prompt') {
@@ -352,7 +352,7 @@ watchBrowserHostFile(paths.browserHostFile, () => browser.hostFileChanged())
 browser.hostFileChanged()
 for (const stale of ['ms-playwright', 'profile']) {
   const dir = path.join(paths.browser, stale)
-  void stat(dir).then(() => rm(dir, { recursive: true, force: true }).then(() => console.log(`[antumi-core] removed ${dir}: the browser now runs in the app`)), () => {})
+  void stat(dir).then(() => rm(dir, { recursive: true, force: true }).then(() => console.log(`[starisland-core] removed ${dir}: the browser now runs in the app`)), () => {})
 }
 
 const service = new TaskService(
@@ -402,7 +402,7 @@ const credentials = new CredentialStore(paths.credentials)
 await sourceConfig.load()
 await credentials.load()
 await migrateLegacyJira(paths.legacyJiraConfig, sourceConfig, credentials).catch((error: unknown) =>
-  console.error('[antumi-core] migrating jira.json failed; it stays in place:', error)
+  console.error('[starisland-core] migrating jira.json failed; it stays in place:', error)
 )
 const sources = new SourceService([], sourceConfig, credentials, new LoginFlows(), service, store, attachments, {
   inboxChanged: (inbox) => server?.broadcast('sources.inboxChanged', { inbox }),
@@ -495,7 +495,7 @@ const taskAgent = (): AgentKind | null => {
   return agent && (!check || check.status !== 'missing') ? agent : null
 }
 // A chat platform task on the platform's cards (docs/CHANNEL-LOOP.md): each click does what the
-// same button in Antumi would, with the task's own agent, model and provider, the owner's run
+// same button in Starisland would, with the task's own agent, model and provider, the owner's run
 // unattended as an automatic one is.
 const channelCards = new ChannelTaskCards(channelStore, {
   task: (id) => service.list().find((each) => each.id === id) ?? null,
@@ -538,7 +538,7 @@ service.setStatusListener(() => {
 })
 service.setSourcePrompt(async (task, conversationId, original, ref) => {
   const snapshot = task.sourceSnapshot
-  // An agent whose task can be written back to drafts the issue's summary for Antumi to post;
+  // An agent whose task can be written back to drafts the issue's summary for Starisland to post;
   // where the tracker takes no comments there is nothing to post it as. One from a chat platform
   // drafts it for the thread it came from.
   const prompt = task.source && sources.writer(task.source)?.comments ? `${original}\n\n${reportInstruction(task.source.name, sources.writebackRules(task.source.provider, task.source.instance))}`
@@ -747,7 +747,7 @@ const memories = new AgentMemoryService(memoryStore, {
   squadRun: (id) => squads.runOf(id),
   teamCaller: (taskId) => squadCalls?.callerOf(taskId) ?? null,
   changed: (profileId) => server?.broadcast('agentMemories.changed', { profileId }),
-  unreadable: (directory, reason) => console.error(`[antumi-core] agent memory: ${directory} is given no project entries: ${reason}`)
+  unreadable: (directory, reason) => console.error(`[starisland-core] agent memory: ${directory} is given no project entries: ${reason}`)
 })
 browser.onPageServed((conversationId) => memories.readOutside(conversationId))
 const memoryNotes = new AgentMemoryNotes(memories)
@@ -957,7 +957,7 @@ await mcpServers.load()
 const modelProviders = new ModelProviderStore(paths.modelProviders, credentials, (providers) => server?.broadcast('modelProviders.changed', { providers }))
 await modelProviders.load()
 conversations.setModelProviders(modelProviders)
-// Handed through Antumi's launcher, so no secret is in an agent's command line or Antumi's logs.
+// Handed through Starisland's launcher, so no secret is in an agent's command line or Starisland's logs.
 conversations.setUserMcpProvider((agent, readOnly, selected) => agentDescriptor(agent).capabilities.userMcp ? mcpServers.forAgent(agent).filter((server) => selected == null || selected.includes(server.name)).map((server) => userMcpServer(paths.home, server, readOnly)) : [])
 // Explicit activation takes precedence over the legacy, knowledge-base-provided selection.
 conversations.setSkillsProvider(async (agent, selected) => {
@@ -985,7 +985,7 @@ daemon.onEvent((event) => {
     conversations.handleExit(sessionId, event.exitCode)
     terminals.handleExit(sessionId, event.exitCode)
     if (installation) void environment.check(true).then((detected) => cliMaintenance.refreshInstalled(detected))
-      .catch((error: unknown) => console.error('[antumi-core] post-install detection failed', error))
+      .catch((error: unknown) => console.error('[starisland-core] post-install detection failed', error))
     // An agent that ended is when the numbers most likely moved.
     void usage.refresh()
     refreshAwake()
@@ -1011,13 +1011,13 @@ daemon.onConnect(() => {
       delegationDelivery?.tick()
       await conversations.tidyDelegates()
       await profiles.forgetCalls()
-      void environment.check(true).catch((error: unknown) => console.error('[antumi-core] agent discovery failed', error))
+      void environment.check(true).catch((error: unknown) => console.error('[starisland-core] agent discovery failed', error))
       // What came due while core or the daemon was away goes now, not at the next tick.
       await schedules.tick()
       sourceInvestigations?.reconciled()
       sourceFixes?.start()
     })
-    .catch((error) => console.error('[antumi-core] reconcile failed', error))
+    .catch((error) => console.error('[starisland-core] reconcile failed', error))
 })
 
 const sourceName = (provider: string) => sources.list().find((source) => source.provider === provider)?.name ?? provider
@@ -1358,19 +1358,19 @@ autoArchive.start()
 worktreeAutoClean.start()
 environment.start()
 refreshAwake()
-// Recent projects from before worktrees stopped being offered. One Antumi laid out and has since
+// Recent projects from before worktrees stopped being offered. One Starisland laid out and has since
 // removed can no longer be traced to its repository: it is only dropped.
 void (async () => {
   await projects.settle()
   for (const folder of projects.recent()) {
     if (await worktreeRoots.rootOf(folder) && !await stat(folder).then(() => true, () => false)) projects.forget(folder)
   }
-})().catch((error: unknown) => console.error('[antumi-core] tidying recent projects failed:', error))
-void conversations.backfillProjectGroups().catch((error: unknown) => console.error('[antumi-core] grouping earlier conversations failed:', error))
+})().catch((error: unknown) => console.error('[starisland-core] tidying recent projects failed:', error))
+void conversations.backfillProjectGroups().catch((error: unknown) => console.error('[starisland-core] grouping earlier conversations failed:', error))
 // Stages that ended before turns were kept, counted once in the background.
-void turns.catchUp().catch((error: unknown) => console.error('[antumi-core] counting earlier chat turns failed:', error))
+void turns.catchUp().catch((error: unknown) => console.error('[starisland-core] counting earlier chat turns failed:', error))
 void analytics.catchUp((stage) => conversations.stageChatItems(stage.conversationId, stage.id), smallModels.endedSince(0))
-  .catch((error: unknown) => console.error('[antumi-core] rebuilding usage history failed:', error))
+  .catch((error: unknown) => console.error('[starisland-core] rebuilding usage history failed:', error))
 sourceInvestigations.start()
 sources.start()
 sourceUpdates.start()
@@ -1382,7 +1382,7 @@ setInterval(() => void conversations.releaseIdle(), 60_000).unref()
 wire.prune()
 setInterval(() => wire.prune(), 6 * 60 * 60_000).unref()
 // How long it took is what tells a slow machine from a stuck one in a log sent from elsewhere.
-console.log(`[antumi-core] listening on 127.0.0.1:${server.port} (home ${paths.home}) after ${process.uptime().toFixed(1)}s`)
+console.log(`[starisland-core] listening on 127.0.0.1:${server.port} (home ${paths.home}) after ${process.uptime().toFixed(1)}s`)
 
 let shuttingDown = false
 async function shutdown(): Promise<void> {

@@ -98,7 +98,7 @@ export function memoryUse(memories: readonly Pick<AgentMemory, 'project' | 'stat
   return memories.reduce((sum, memory) => sum + (memory.status === 'active' && memory.project === project ? memory.text.length : 0), 0)
 }
 
-// The agent's own tools for it, through Antumi's MCP server.
+// The agent's own tools for it, through Starisland's MCP server.
 export const MEMORY_TOOLS = ['save', 'forget'] as const
 export type MemoryToolKind = (typeof MEMORY_TOOLS)[number]
 export function memoryToolName(kind: MemoryToolKind): string {

@@ -48,7 +48,7 @@ export const ChatSettings = z.object({
   // through Claude in Chrome), from its next start. Older cores omit it.
   userBrowser: z.boolean().optional(),
   // Whether agents get the tools that read the user's conversations, tasks and group chats in
-  // Antumi (see HISTORY_TOOLS), from their next start. Older cores omit it.
+  // Starisland (see HISTORY_TOOLS), from their next start. Older cores omit it.
   readHistory: z.boolean().optional(),
   // Whether agents note down what is left for the user as the conversation's to-dos (TODO_TOOLS),
   // from their next start, and clients show them. Older cores omit it.
@@ -63,7 +63,7 @@ export const ChatSettings = z.object({
   // days on when they provably hold nothing: no change, no commit only they hold, no ignored file
   // setup would not make again. Branches stay. null is off. Older cores omit it.
   worktreeCleanDays: z.number().int().min(1).max(365).nullable().optional(),
-  // The folder new worktrees are laid out under; null is the default under Antumi's home
+  // The folder new worktrees are laid out under; null is the default under Starisland's home
   // (system.hello's worktreesDefault). Ones laid out before a change stay where they are. Nullable
   // so a client can go back to the default through a partial update. Older cores omit it.
   worktreeRoot: z.string().trim().min(1).max(4096).nullable().optional(),
@@ -102,9 +102,9 @@ export const ApprovalScope = z.enum(['run', 'local', 'project', 'user', 'agent']
 export type ApprovalScope = z.infer<typeof ApprovalScope>
 
 // What an answer lets through, or keeps out, beyond the call asked about. values are what it
-// names: rules: permission rules as the agent writes them · mode: a Antumi permission mode ·
+// names: rules: permission rules as the agent writes them · mode: a Starisland permission mode ·
 // directories: folders · command: the command asked about · files: the files asked about ·
-// prefix: the words a command starts with · host: a network host. other: one Antumi cannot read.
+// prefix: the words a command starts with · host: a network host. other: one Starisland cannot read.
 export const ApprovalGrant = z.object({
   kind: z.enum(['rules', 'mode', 'directories', 'command', 'files', 'prefix', 'host', 'other']).catch('other'),
   values: z.array(z.string()),
@@ -123,7 +123,7 @@ export const ApprovalChoice = z.object({
 })
 export type ApprovalChoice = z.infer<typeof ApprovalChoice>
 
-// Antumi's names for how freely an agent may act; each agent maps them onto its own settings and
+// Starisland's names for how freely an agent may act; each agent maps them onto its own settings and
 // offers the ones it has. Cursor maps ask to Agent, plan to Plan and readOnly to native Ask;
 // these names do not imply an OS sandbox. Others: ask: confirm each call · acceptEdits: file edits go through (Codex:
 // on-request) · plan: read and plan only · auto: the agent's own judgement · readOnly: a read-only
@@ -252,7 +252,7 @@ export const ChatItem = z.discriminatedUnion('kind', [
     // One line saying what the call does: a command, a path, a pattern.
     title: z.string(),
     // The same in words, where there are some: as the agent put it (Claude's Bash description), or
-    // as Antumi reads Codex's own parse of the command. Older cores leave it out.
+    // as Starisland reads Codex's own parse of the command. Older cores leave it out.
     description: z.string().nullable().optional(),
     input: z.string().nullable(),
     status: ChatToolStatus.catch('done'),
@@ -268,7 +268,7 @@ export const ChatItem = z.discriminatedUnion('kind', [
     // How long a command left in the background may run before its agent stops it, where the agent
     // set that limit itself (Claude's Bash timeout). Older cores leave it out.
     backgroundLimitMs: z.number().int().positive().optional().catch(undefined),
-    // While it runs in the background, Antumi can stop it on its own, apart from the turn
+    // While it runs in the background, Starisland can stop it on its own, apart from the turn
     // (conversations.stopBackground). Older cores leave it out.
     stoppable: z.boolean().optional(),
     // Why a call stopped short, where the agent says: a background command that ran out its time
@@ -385,7 +385,7 @@ export const ChatItem = z.discriminatedUnion('kind', [
   // composer reads it for the options it offers and the progress it shows.
   Base.extend({
     kind: z.literal('state'),
-    // One of CHAT_PERMISSION_MODES, or the agent's own name for a mode Antumi has none for.
+    // One of CHAT_PERMISSION_MODES, or the agent's own name for a mode Starisland has none for.
     permissionMode: z.string().nullable(),
     permissionModes: z.array(z.string()),
     model: z.string().nullable(),
@@ -410,7 +410,7 @@ export const ChatItem = z.discriminatedUnion('kind', [
 ])
 export type ChatItem = z.infer<typeof ChatItem>
 
-// Antumi's own tools, as each agent names an MCP tool: Claude Code mcp__<server>__<tool>, Codex
+// Starisland's own tools, as each agent names an MCP tool: Claude Code mcp__<server>__<tool>, Codex
 // <server>.<tool>. The server is `antumi` in every launch config.
 export function antumiToolName(name: string): string | null {
   const server = RESERVED_MCP_SERVER_NAME
@@ -474,7 +474,7 @@ export function previewLayout(paths: readonly string[], asked: PreviewLayout | n
   return paths.length === 2 ? 'compare' : paths.length <= PREVIEW_COMPARE_MAX ? 'tabs' : 'grid'
 }
 
-// The tools that read the user's own history in Antumi, across agents: what had activity in a
+// The tools that read the user's own history in Starisland, across agents: what had activity in a
 // stretch of time, and what was said in one of them. Read-only, and off where the user turned it off.
 export const HISTORY_TOOLS = ['list', 'read'] as const
 export type HistoryToolKind = (typeof HISTORY_TOOLS)[number]
@@ -548,14 +548,14 @@ export function isPlanApproval(item: ChatItem): boolean {
   return item.kind === 'approval' && PLAN_TOOLS.has(item.tool)
 }
 
-// Antumi's own question, as an approval: the site its browser is about to open for the first time
+// Starisland's own question, as an approval: the site its browser is about to open for the first time
 // in this conversation. Not an agent tool, so the agent's names for tools never clash with it.
 export const BROWSER_HOST_TOOL = 'browser_host'
 export function isHostApproval(item: ChatItem): boolean {
   return item.kind === 'approval' && item.tool === BROWSER_HOST_TOOL
 }
-// Request ids Antumi issues itself; an agent's never start this way, so an answer to one is
-// routed to Antumi rather than written to the agent.
+// Request ids Starisland issues itself; an agent's never start this way, so an answer to one is
+// routed to Starisland rather than written to the agent.
 export const ANTUMI_REQUEST_PREFIX = 'antumi:'
 export function isAntumiRequest(requestId: string): boolean {
   return requestId.startsWith(ANTUMI_REQUEST_PREFIX)

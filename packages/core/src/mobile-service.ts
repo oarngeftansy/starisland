@@ -463,13 +463,13 @@ export class MobileService {
     const body = alert === 'waiting' ? '有会话在等你确认或回答' : alert === 'crashed' ? '有会话的 Agent 意外退出了' : alert === 'finishedAsking' ? '有会话本轮结束，并留了一个问题' : '有会话本轮结束了'
     if (url) {
       const post = this.options.post ?? defaultPost
-      void post(url, body, click).catch((error: unknown) => console.error('[antumi-core] phone push failed:', error instanceof Error ? error.message : error))
+      void post(url, body, click).catch((error: unknown) => console.error('[starisland-core] phone push failed:', error instanceof Error ? error.message : error))
     }
     // A phone's own endpoint gets the title as well: only that phone can read it.
     if (this.key && phones.length) {
       const payload: MobilePushPayload = { v: 1, c: base64Url.encode(this.key.publicKey), id: conversation.id, alert, title: conversation.title.slice(0, 200) }
       const harmony: HarmonyNotice | null = this.options.harmonyPush && phones.some(([, subscription]) => 'harmony' in subscription)
-        ? { title: payload.title || 'Antumi', body: this.harmonyBody(conversation, alert), open: click, replaces: harmonyNotifyId(conversation.id), badge: waitingCount(this.seen.values()) }
+        ? { title: payload.title || 'Starisland', body: this.harmonyBody(conversation, alert), open: click, replaces: harmonyNotifyId(conversation.id), badge: waitingCount(this.seen.values()) }
         : null
       for (const [deviceId, subscription] of phones) {
         if (!('harmony' in subscription)) void this.webPush(deviceId, subscription, payload)
@@ -522,7 +522,7 @@ export class MobileService {
         }
       }
     } catch (error) {
-      console.error('[antumi-core] phone push failed:', error instanceof Error ? error.message : error)
+      console.error('[starisland-core] phone push failed:', error instanceof Error ? error.message : error)
     }
   }
 
@@ -540,10 +540,10 @@ export class MobileService {
           this.notify()
         }
       } else if (status >= 400) {
-        console.error(`[antumi-core] phone push failed: HTTP ${status}`)
+        console.error(`[starisland-core] phone push failed: HTTP ${status}`)
       }
     } catch (error) {
-      console.error('[antumi-core] phone push failed:', error instanceof Error ? error.message : error)
+      console.error('[starisland-core] phone push failed:', error instanceof Error ? error.message : error)
     }
   }
 
@@ -714,7 +714,7 @@ export class MobileService {
 
 async function defaultPost(url: string, body: string, click: string | null): Promise<void> {
   // ntfy opens Click on a tap; services without it ignore the header.
-  const headers: Record<string, string> = { Title: 'Antumi', Tags: 'antumi', ...(click ? { Click: click } : {}) }
+  const headers: Record<string, string> = { Title: 'Starisland', Tags: 'antumi', ...(click ? { Click: click } : {}) }
   const response = await fetch(url, { method: 'POST', body, headers, signal: AbortSignal.timeout(10_000) })
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
 }

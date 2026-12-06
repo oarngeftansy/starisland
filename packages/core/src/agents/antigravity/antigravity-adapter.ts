@@ -28,7 +28,7 @@ const wantAgyBypass = (launch?: AgentLaunch): boolean => Boolean(
   && !launch.lockdown
   && launch.preferred?.permissionMode === 'bypass'
 )
-// Its sign-in goes to a file Antumi can read for usage (antigravity-usage.ts), not the keychain.
+// Its sign-in goes to a file Starisland can read for usage (antigravity-usage.ts), not the keychain.
 const command = (launch?: AgentLaunch) => {
   if (launch?.provider) return antigravityProviderCommand(launch)
   if (launch?.backend === 'agy-cli') {
@@ -87,7 +87,7 @@ export const antigravity: AgentAdapter = {
   globalSkillDirs: () => [path.join('.gemini', 'config', 'skills'), path.join('.gemini', 'antigravity-cli', 'skills'), path.join('.gemini', 'skills')].map((dir) => path.join(os.homedir(), dir)),
   transcripts: antigravityTranscripts(),
   createDriver: (stageId, options) => new AcpDriver(options.providerModels ? antigravityProviderDialect : dialectForBackend(options.backend), stageId, options.providerModels ? antigravityProviderOptions(options) : options),
-  // Antumi's MCP servers and the user's go in session/new; extra projects ride in the first
+  // Starisland's MCP servers and the user's go in session/new; extra projects ride in the first
   // prompt's note, as its session takes no additional directories.
   command,
   providerModels: antigravityProviderModels,

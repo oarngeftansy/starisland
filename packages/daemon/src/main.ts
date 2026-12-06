@@ -66,7 +66,7 @@ server.listen(paths.daemonSocket, async () => {
   if (process.platform !== 'win32') {
     await chmod(paths.daemonSocket, 0o600)
   }
-  console.log(`[antumi-daemon] listening on ${paths.daemonSocket}`)
+  console.log(`[starisland-daemon] listening on ${paths.daemonSocket}`)
 })
 
 function shutdown(): void {

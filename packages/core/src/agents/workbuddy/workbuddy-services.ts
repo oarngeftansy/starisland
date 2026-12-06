@@ -71,14 +71,14 @@ export function workbuddyServices(deps: {
         accounts: () => own().map((account) => ({ id: account.id, auth: deps.accounts().creditsAuth(AGENT, account.id), claims: deps.accounts().claimsCheckin(AGENT, account.id) })),
         status: checkinStatus,
         claim: claimCheckin,
-        note: (id, text) => { console.log(`[antumi-core] workbuddy check-in ${id}: ${text}`); deps.balanceChanged(id) },
+        note: (id, text) => { console.log(`[starisland-core] workbuddy check-in ${id}: ${text}`); deps.balanceChanged(id) },
         now: Date.now,
         timezone: 'Asia/Shanghai'
       })
-      const checkin = () => void checkins.run().catch((error: unknown) => console.error('[antumi-core] workbuddy check-in failed', error))
+      const checkin = () => void checkins.run().catch((error: unknown) => console.error('[starisland-core] workbuddy check-in failed', error))
       // Browser sign-ins are kept alive in the background too, so one nobody reads for a while does not run out its refresh token.
       const renew = async () => { for (const account of own()) await deps.accounts().renewCredits(AGENT, account.id) }
-      setInterval(() => void renew().catch((error: unknown) => console.error('[antumi-core] workbuddy renewal failed', error)), RENEW_EVERY_MS).unref()
+      setInterval(() => void renew().catch((error: unknown) => console.error('[starisland-core] workbuddy renewal failed', error)), RENEW_EVERY_MS).unref()
       setTimeout(checkin, CHECKIN_AFTER_MS).unref()
       setInterval(checkin, CHECKIN_EVERY_MS).unref()
     }

@@ -59,7 +59,7 @@ const failure = (error: unknown) => error instanceof Error ? error.message : Str
 // A call with a member at work, or about to be.
 const underway = (call: Pick<AgentCall, 'state'>) => ['starting', 'running', 'awaiting'].includes(call.state)
 const conversationRoots = (conversation: Conversation) => conversation.projectPaths.length ? conversation.projectPaths : [conversation.workspacePath]
-// What laying a member's worktree out takes: where Antumi keeps worktrees, and the project's setup.
+// What laying a member's worktree out takes: where Starisland keeps worktrees, and the project's setup.
 export type DelegationWorkspaces = { root: WorktreeRootsInput; setup: Pick<WorktreeSetup, 'requireTrusted' | 'setUp'> | null }
 // Holds the repository's lock for run, so no git operation of the user's runs in the source
 // meanwhile. The lock alone: `worktree add` touches refs and worktree records, not the source's
@@ -371,7 +371,7 @@ export class AgentProfileService {
     if (call.parentId !== parentId) throw new Rejection('agent-call-forbidden')
     const parent = this.lookup(parentId)
     const since = call.endedAt ?? call.updatedAt
-    // The user's own turns since it stopped; a delivery of results is Antumi's, not theirs.
+    // The user's own turns since it stopped; a delivery of results is Starisland's, not theirs.
     const turnsSince = parent ? this.chats.messages(parent.id).filter((message) => message.role === 'user' && message.createdAt > since && !message.eventKey.includes('agent-result:')).length : 0
     const redoneBy = this.store.calls(parentId).find((other) => other.id !== call.id && other.createdAt > since && other.state === 'completed'
       && other.profile.agent === call.profile.agent && other.profile.id === call.profile.id && other.instruction === call.instruction)?.id ?? null
@@ -482,7 +482,7 @@ export class AgentProfileService {
     this.scheduled = true
     setImmediate(() => {
       this.scheduled = false
-      void this.reconcile().catch((error: unknown) => console.error('[antumi-core] advancing agent calls failed', error))
+      void this.reconcile().catch((error: unknown) => console.error('[starisland-core] advancing agent calls failed', error))
     })
   }
   reconcile(): Promise<void> {

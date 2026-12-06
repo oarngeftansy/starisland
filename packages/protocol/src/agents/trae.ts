@@ -2,7 +2,7 @@ import type { AgentDescriptor } from './agent-descriptor'
 
 // TRAE CLI 2.0's own ACP modes (Workspace Edit, Plan, Auto, Full Access), named in Chinese as the
 // other agents' are. Workspace Edit works freely inside the project's sandbox and asks before going
-// beyond it, so it is Antumi's acceptEdits; Plan does not stop a write by itself, so it is no
+// beyond it, so it is Starisland's acceptEdits; Plan does not stop a write by itself, so it is no
 // read-only mode (the driver refuses writes for read-only stages instead).
 export const trae: AgentDescriptor = {
   translations: { en: {

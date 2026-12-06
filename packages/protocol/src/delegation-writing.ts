@@ -1,4 +1,4 @@
-// The note Antumi puts before a message the user sends while a delegated member edits directories
+// The note Starisland puts before a message the user sends while a delegated member edits directories
 // the conversation shares (feature delegation-chat), so its agent talks and reads but keeps its
 // hands off them until the member is done. Clients show the user's part alone: the note is for the agent.
 const PREFIX = '（委派的成员正在修改文件：'

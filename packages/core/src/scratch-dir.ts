@@ -5,6 +5,6 @@ import { rm } from 'node:fs/promises'
 // rather than failing a job that is already done, or hiding why it failed.
 export async function removeScratchDir(dir: string): Promise<void> {
   await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch((error: unknown) => {
-    console.warn(`[antumi-core] left ${dir} behind:`, error instanceof Error ? error.message : String(error))
+    console.warn(`[starisland-core] left ${dir} behind:`, error instanceof Error ? error.message : String(error))
   })
 }

@@ -35,7 +35,7 @@ export type AntumiPaths = {
   // connect to. Earlier versions kept a Chromium download and profile here too.
   browser: string
   browserHostFile: string
-  // Agent Skills Antumi installed: their repositories, the lock that pins them, and the bundles
+  // Agent Skills Starisland installed: their repositories, the lock that pins them, and the bundles
   // built from them for agents.
   skills: string
   // The user's MCP servers; their secrets are in credentials.

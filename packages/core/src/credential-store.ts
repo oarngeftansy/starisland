@@ -29,11 +29,11 @@ export class CredentialStore {
       const raw = await readJsonIfExists(this.file)
       const parsed = raw === undefined ? null : CredentialFile.safeParse(raw)
       if (parsed && !parsed.success) {
-        console.error(`[antumi-core] ${this.file} is not a credential file; ignoring it until the next sign-in`)
+        console.error(`[starisland-core] ${this.file} is not a credential file; ignoring it until the next sign-in`)
       }
       this.records = parsed?.success ? parsed.data.records : {}
     } catch (error) {
-      console.error(`[antumi-core] cannot read ${this.file}:`, error instanceof Error ? error.message : error)
+      console.error(`[starisland-core] cannot read ${this.file}:`, error instanceof Error ? error.message : error)
       this.records = {}
     }
   }

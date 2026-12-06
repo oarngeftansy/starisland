@@ -76,7 +76,7 @@ function formFields(properties: z.infer<typeof FormQuestion>['requestedSchema'][
 const Prompt = z.looseObject({ sessionId: z.string(), prompt: z.array(Content) })
 const SteerParams = z.looseObject({ _meta: z.object({ [ACP_LITERAL_PROMPT]: z.boolean().optional() }).nullish() })
 // What a turn used, where the agent says (ACP's PromptResponse.usage): input apart from what the
-// cache served, so Antumi adds it back, and reasoning apart from the reply.
+// cache served, so Starisland adds it back, and reasoning apart from the reply.
 const TurnTokens = z.looseObject({
   inputTokens: z.number().int().nonnegative(), outputTokens: z.number().int().nonnegative(),
   thoughtTokens: z.number().int().nonnegative().nullish(), cachedReadTokens: z.number().int().nonnegative().nullish(), cachedWriteTokens: z.number().int().nonnegative().nullish()
@@ -117,7 +117,7 @@ function writtenPaths(tool: z.infer<typeof Permission>['toolCall']): string[] {
 // A notification has no id to clear it by once sent, so it goes under this key.
 const READ_ONLY_CANCEL = 'read-only-cancel'
 const METHOD_NOT_FOUND = -32601
-// The steering extension an agent offers in initialize (_meta.steering.supported). Antumi asks it
+// The steering extension an agent offers in initialize (_meta.steering.supported). Starisland asks it
 // never to start a turn of its own: a message that came after the turn is refused instead.
 const STEERING: AcpSteer = {
   method: '_session/steering',
@@ -239,7 +239,7 @@ export class AcpDriver implements ChatDriver {
   private sessionCost: number | null = null
   private turnCost: number | null = null
   private turnCostReported = false
-  // The mode Antumi's extension holds (AcpDialect.modeCommand); null until the session opens.
+  // The mode Starisland's extension holds (AcpDialect.modeCommand); null until the session opens.
   private held: ChatPermissionMode | null = null
   // Mode commands sent and not yet answered, and the reply plan each carries out, if any.
   private readonly modeChanges = new Map<string, { mode: ChatPermissionMode; plan: string | null }>()
@@ -278,7 +278,7 @@ export class AcpDriver implements ChatDriver {
   private toolName(update: Pick<z.infer<typeof Update>, 'kind' | 'rawInput' | 'name' | 'title' | 'toolCallId'>, old: string | undefined): string {
     return this.dialect.toolName?.(update.rawInput, update.name, update.title, update.toolCallId) ?? (update.kind === 'execute' ? 'commandExecution' : update.kind === 'edit' ? 'fileChange' : old ?? update.kind ?? 'tool')
   }
-  // The agent's own requests Antumi answers by asking the user.
+  // The agent's own requests Starisland answers by asking the user.
   private asked(method: string | undefined): boolean {
     const requests = this.dialect.requests
     return method === 'session/request_permission' || (method !== undefined && (method === requests?.question || method === requests?.plan?.method)) || (method === FORM && (this.dialect.formQuestions === true || this.dialect.formApproval !== undefined))
@@ -1186,7 +1186,7 @@ export class AcpDriver implements ChatDriver {
       this.publishConfig(); return
     }
     if (update.sessionUpdate === 'available_commands_update') {
-      // The extension's mode command is Antumi's to send: picked by hand, the mode would change behind the chat's back.
+      // The extension's mode command is Starisland's to send: picked by hand, the mode would change behind the chat's back.
       const own = (name: string) => CHAT_PERMISSION_MODES.some((mode) => { const value = this.dialect.modes[mode]; return value !== undefined && Boolean(this.dialect.modeCommand?.(value).startsWith(`/${name} `)) })
       this.state.set({ commands: (update.availableCommands ?? []).filter((command) => !own(command.name)).map((command) => ({ name: command.name, description: command.description, argumentHint: command.input?.hint ?? null, kind: command.kind === 'skill' ? 'skill' : 'command' })) }); return
     }
@@ -1338,7 +1338,7 @@ export class AcpDriver implements ChatDriver {
       this.owed.set(id, result(frame.id, {})); return
     }
     if (!this.asked(frame.method)) {
-      this.owed.set(id, { jsonrpc: '2.0', id: frame.id, error: { code: -32601, message: 'Antumi does not handle this request' } })
+      this.owed.set(id, { jsonrpc: '2.0', id: frame.id, error: { code: -32601, message: 'Starisland does not handle this request' } })
       return
     }
     const scope = z.looseObject({ sessionId: z.string().optional() }).safeParse(frame.params).data?.sessionId
@@ -1357,7 +1357,7 @@ export class AcpDriver implements ChatDriver {
           this.items.put({ id: itemId, kind: 'question', requestId: id, questions: [{ id: 'question', header: '', question: prompt.text, options: request.data.options.filter((option) => option.kind === 'allow_once').map((option) => ({ id: option.optionId, label: option.name, description: null })), multiSelect: false, freeTextField: false }], answers: null, resolution: null }, at)
           return
         }
-        // A subagent's call reaches Antumi only as this request, never with its result: a card made
+        // A subagent's call reaches Starisland only as this request, never with its result: a card made
         // from it would run until the turn ends. Its approval stands alone, as Claude's does.
         const announced = tool.toolCallId !== undefined && this.items.get(`tool:${tool.toolCallId}`)?.kind === 'tool'
         if (announced) this.tool({ ...tool, sessionUpdate: 'tool_call' }, null, at)
@@ -1381,13 +1381,13 @@ export class AcpDriver implements ChatDriver {
           const refusal = reject ?? request.data.options.find((option) => option.kind === 'reject_always')
           this.owed.set(id, result(frame.id, { outcome: refusal ? { outcome: 'selected', optionId: refusal.optionId } : { outcome: 'cancelled' } }))
           const target = writePaths[0]
-          this.items.put({ id: itemId, kind: 'approval', requestId: id, tool: name, title: tool.title ?? target ?? `${this.name} 文件修改`, detail: target ? `只读模式，Antumi 已拒绝修改 ${target}` : '只读模式，Antumi 已拒绝修改文件', toolItemId: tool.toolCallId ? `tool:${tool.toolCallId}` : null, decisions: ['allow', 'deny'], resolution: 'denied' }, at)
+          this.items.put({ id: itemId, kind: 'approval', requestId: id, tool: name, title: tool.title ?? target ?? `${this.name} 文件修改`, detail: target ? `只读模式，Starisland 已拒绝修改 ${target}` : '只读模式，Starisland 已拒绝修改文件', toolItemId: tool.toolCallId ? `tool:${tool.toolCallId}` : null, decisions: ['allow', 'deny'], resolution: 'denied' }, at)
           return
         }
         const fenced = referencePathIn(this.options.references ?? [], writePaths, this.options.cwd)
         if (fenced) {
           this.owed.set(id, result(frame.id, { outcome: reject ? { outcome: 'selected', optionId: reject.optionId } : { outcome: 'cancelled' } }))
-          this.items.put({ id: itemId, kind: 'approval', requestId: id, tool: name, title: tool.title ?? fenced, detail: `参考项目只读，Antumi 已拒绝修改 ${fenced}`, toolItemId: tool.toolCallId ? `tool:${tool.toolCallId}` : null, decisions: ['allow', 'deny'], resolution: 'denied' }, at)
+          this.items.put({ id: itemId, kind: 'approval', requestId: id, tool: name, title: tool.title ?? fenced, detail: `参考项目只读，Starisland 已拒绝修改 ${fenced}`, toolItemId: tool.toolCallId ? `tool:${tool.toolCallId}` : null, decisions: ['allow', 'deny'], resolution: 'denied' }, at)
           return
         }
         this.pending.set(id, { rawId: frame.id, itemId, kind: 'permission', options: request.data.options, ...(prompt?.kind === 'plan' ? { planRunMode: prompt.runMode } : {}) })
@@ -1460,7 +1460,7 @@ export class AcpDriver implements ChatDriver {
         return
       }
     }
-    this.owed.set(id, { jsonrpc: '2.0', id: frame.id, error: { code: this.asked(frame.method) ? -32602 : -32601, message: 'Antumi does not handle this request or its parameters' } })
+    this.owed.set(id, { jsonrpc: '2.0', id: frame.id, error: { code: this.asked(frame.method) ? -32602 : -32601, message: 'Starisland does not handle this request or its parameters' } })
   }
 
   private cancelPending(at: number): void {

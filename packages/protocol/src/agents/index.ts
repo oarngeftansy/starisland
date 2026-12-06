@@ -32,7 +32,7 @@ export function agentDescriptor(kind: AgentKind, locale: UiLocale = 'zh-CN'): Ag
   return locale === 'en' ? { ...descriptor, ...descriptor.translations?.en } : descriptor
 }
 
-// A mode a stage reports, as the agent names it; undefined for one Antumi has no name for.
+// A mode a stage reports, as the agent names it; undefined for one Starisland has no name for.
 export function agentModeText(kind: AgentKind, mode: string, locale: UiLocale = 'zh-CN'): AgentModeText | undefined {
   const known = ChatPermissionMode.safeParse(mode)
   return known.success ? agentDescriptor(kind, locale).modes[known.data] : undefined

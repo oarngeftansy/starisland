@@ -22,10 +22,10 @@ const DECISION_LABEL: Record<ChatDecision, string> = localized(() => ({ allow: t
 const HOST_DECISION_LABEL: Record<ChatDecision, string> = localized(() => ({ allow: t('ChatRequestCards.allowOnce'), allowForSession: t('ChatRequestCards.allowInThisConversation'), deny: t('approvalChoiceText.deny') }))
 // Its choices, by id, where core offers to allow the site in every conversation too.
 const HOST_CHOICE_LABEL: Record<string, string> = localized(() => ({ ...HOST_DECISION_LABEL, [ALLOW_SITE_ALWAYS]: t('ChatRequestCards.allowSiteAlways') }))
-// Antumi's own question before an agent's command runs in a terminal of its own.
+// Starisland's own question before an agent's command runs in a terminal of its own.
 const TERMINAL_DECISION_LABEL: Record<ChatDecision, string> = localized(() => ({ allow: t('ChatRequestCards.runOnce'), allowForSession: t('ChatRequestCards.allowTerminalCommandsForThisConversation'), deny: t('approvalChoiceText.deny') }))
 
-// A request to run a command in a terminal of the agent's own: Antumi's (the command is its title)
+// A request to run a command in a terminal of the agent's own: Starisland's (the command is its title)
 // or the agent's own permission prompt for the tool (the command is in the call's input).
 function terminalCommand(item: Extract<ChatItem, { kind: 'approval' }>, input: string | null | undefined): string | null {
   if (isTerminalRunTool(item.tool)) return item.title
@@ -38,7 +38,7 @@ function terminalCommand(item: Extract<ChatItem, { kind: 'approval' }>, input: s
   }
   return item.title
 }
-// Antumi's own tools go by what the timeline names their calls by (a delegation by its reference),
+// Starisland's own tools go by what the timeline names their calls by (a delegation by its reference),
 // not by the title the agent gave its request (Cursor's "antumi-antumi_agent_dispatch: …"). A
 // request may name only the kind of call, as Codex's `mcpToolCall` for any MCP tool: then the call
 // it is about says which tool it is.
@@ -78,7 +78,7 @@ export function ChatRequestLine({ item, tool }: { item: RequestItem; tool?: Tool
     if (item.resolution !== null) return <ChatQuestionReceipt item={item} />
     return <div className="chat-request-line" data-waiting>{tr('ChatRequestCards.agentAsksAnswerBelow', { value1: item.questions[0]?.question ?? '' })}</div>
   }
-  // A command is named by the program it runs; the card below has it in full. Antumi's own
+  // A command is named by the program it runs; the card below has it in full. Starisland's own
   // question about a site names the site.
   const antumi = antumiCall(item, tool)
   const subject = antumi?.title ?? (isCommandTool(item.tool) ? commandKeyword(item.title) : isHostApproval(item) ? item.title : shorten(item.title))

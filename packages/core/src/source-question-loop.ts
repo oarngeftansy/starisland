@@ -37,7 +37,7 @@ type Deps = {
   // A post with no answer: found among the issue's comments, or posted once more under its write id.
   found(writeId: string, comment: { id: string; url: string }): void
   repost(writeId: string): Promise<SourceWrite | null>
-  // The issue's comments as synced for a target, and those Antumi posted itself.
+  // The issue's comments as synced for a target, and those Starisland posted itself.
   comments(target: SourceUpdateTarget): StoredComment[]
   own(source: TaskSource): ReadonlySet<string>
   // Sends the target's comments up to a sequence to its agent, under a request id that makes a
@@ -99,7 +99,7 @@ export class SourceQuestionLoop {
     if (this.timer) return
     this.timer = setInterval(() => {
       try { this.sweep() }
-      catch (error) { console.error('[antumi-core] settling overdue questions failed:', error) }
+      catch (error) { console.error('[starisland-core] settling overdue questions failed:', error) }
     }, SWEEP_MS)
     this.timer.unref()
   }
@@ -183,10 +183,10 @@ export class SourceQuestionLoop {
       if (posted && current) this.settle(current, posted)
     }, (error: unknown) => {
       // Not tried: the issue could not be read, or the source is away. A later sync looks again.
-      console.error('[antumi-core] posting a question again failed:', error instanceof Error ? error.message : error)
+      console.error('[starisland-core] posting a question again failed:', error instanceof Error ? error.message : error)
       const current = this.store.get(resent.id)
       if (current?.state === QUESTION_STATE.asked && this.deps.write(write.id)?.state === 'uncertain') this.save({ ...current, resent: undefined, misses: undefined })
-    }).catch((error: unknown) => console.error('[antumi-core] posting a question again failed:', error))
+    }).catch((error: unknown) => console.error('[starisland-core] posting a question again failed:', error))
       .finally(() => { this.asking.delete(question.id); this.deps.changed() })
   }
 
@@ -228,7 +228,7 @@ export class SourceQuestionLoop {
   missed(question: SourceQuestion, failure: string): void {
     const current = this.store.get(question.id)
     if (current?.state !== QUESTION_STATE.asked || !current.wake) return
-    console.error('[antumi-core] delivering a reply to a question failed:', failure)
+    console.error('[starisland-core] delivering a reply to a question failed:', failure)
     const deliveries = (current.deliveries ?? 0) + 1
     if (deliveries <= RETRY_MS.length) {
       this.save({ ...current, deliveries, retryAt: this.now() + RETRY_MS[deliveries - 1]!, failure })
@@ -372,7 +372,7 @@ export class SourceQuestionLoop {
         this.failures.delete(question.id)
         this.unasked(current, `没能在事项上提问：${error instanceof Error ? error.message : String(error)}`)
       } else this.failures.set(question.id, { tries, at: this.now() + (RETRY_MS[tries - 1] ?? 0) })
-    }).catch((error: unknown) => console.error('[antumi-core] asking on an issue failed:', error))
+    }).catch((error: unknown) => console.error('[starisland-core] asking on an issue failed:', error))
       .finally(() => { this.asking.delete(question.id); this.deps.changed() })
   }
 
@@ -420,7 +420,7 @@ export class SourceQuestionLoop {
   // The history beside the question: failing to write it never holds up what it records.
   private event(question: SourceQuestion, kind: string, detail: Record<string, unknown>): void {
     try { this.deps.events?.append(question.runId, kind, { stage: question.stage, questionId: question.id, ...detail }, this.now()) }
-    catch (error) { console.error('[antumi-core] recording a source run event failed:', error) }
+    catch (error) { console.error('[starisland-core] recording a source run event failed:', error) }
   }
 }
 

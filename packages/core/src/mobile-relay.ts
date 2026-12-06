@@ -137,8 +137,8 @@ export class MobileRelay {
       await writeFile(this.tunnelFile(), computerTunnelConfig(config, gatewayPort), { mode: 0o600 })
     } catch (error) {
       if (run !== this.run) return
-      if (!(error instanceof WireproxyUnavailable)) console.error('[antumi-core] phone relay could not start:', error)
-      else console.error(`[antumi-core] phone relay: ${error.message}`)
+      if (!(error instanceof WireproxyUnavailable)) console.error('[starisland-core] phone relay could not start:', error)
+      else console.error(`[starisland-core] phone relay: ${error.message}`)
       this.state = 'failed'
       this.error = error instanceof WireproxyUnavailable ? error.reason : error instanceof Error ? error.message : String(error)
       this.options.changed()

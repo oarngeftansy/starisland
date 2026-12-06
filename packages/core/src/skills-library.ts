@@ -44,17 +44,17 @@ export class SkillsLibrary {
     try {
       const raw = await readJsonIfExists(this.lockFile)
       const parsed = raw === undefined ? null : Lock.safeParse(raw)
-      if (parsed && !parsed.success) console.error(`[antumi-core] ${this.lockFile} is not a skills lock; ignoring it until a skill is installed`)
+      if (parsed && !parsed.success) console.error(`[starisland-core] ${this.lockFile} is not a skills lock; ignoring it until a skill is installed`)
       this.repos = parsed?.success ? parsed.data.repos : []
       // The lock is authoritative after a process exit between checkout and saving the pin.
       for (const repo of this.repos) {
         const dir = this.repoDir(repo.id)
         if ((await gitOrNull(dir, ['rev-parse', 'HEAD'])) !== repo.commit) {
-          await writeGit(dir, ['checkout', '--detach', '--force', '--quiet', repo.commit]).catch((error: unknown) => console.error('[antumi-core] cannot restore skill pin:', repo.id, error))
+          await writeGit(dir, ['checkout', '--detach', '--force', '--quiet', repo.commit]).catch((error: unknown) => console.error('[starisland-core] cannot restore skill pin:', repo.id, error))
         }
       }
     } catch (error) {
-      console.error(`[antumi-core] cannot read ${this.lockFile}:`, error instanceof Error ? error.message : error)
+      console.error(`[starisland-core] cannot read ${this.lockFile}:`, error instanceof Error ? error.message : error)
       this.repos = []
     }
   }
@@ -77,7 +77,7 @@ export class SkillsLibrary {
   private async save(repos: SkillRepo[]): Promise<void> {
     await writePrivateJson(this.lockFile, { version: 1, repos })
     this.repos = repos
-    try { this.changed(repos) } catch (error) { console.error('[antumi-core] skills notification failed:', error) }
+    try { this.changed(repos) } catch (error) { console.error('[starisland-core] skills notification failed:', error) }
   }
 
   private checkUrl(url: string): string {
@@ -251,7 +251,7 @@ export class SkillsLibrary {
       const counts = new Map<string, number>()
       for (const ref of selected) counts.set(ref.skill, (counts.get(ref.skill) ?? 0) + 1)
       const refs = selected.filter((ref) => counts.get(ref.skill) === 1)
-      if (refs.length !== selected.length) console.error('[antumi-core] skipped conflicting skill names for', agent)
+      if (refs.length !== selected.length) console.error('[starisland-core] skipped conflicting skill names for', agent)
       await mkdir(path.join(this.root, 'bundles'), { recursive: true, mode: 0o700 })
       return buildBundle(this.root, this.repos, refs)
     })

@@ -148,10 +148,10 @@ export class AgentAccountStore {
     try {
       const raw = await readJsonIfExists(this.file)
       const parsed = raw === undefined ? null : SavedFile.safeParse(raw)
-      if (parsed && !parsed.success) console.error(`[antumi-core] ${this.file} is not a list of accounts; ignoring it until one is saved`)
+      if (parsed && !parsed.success) console.error(`[starisland-core] ${this.file} is not a list of accounts; ignoring it until one is saved`)
       if (parsed?.success) ({ accounts: this.saved, active: this.active, autoSwitch: this.autoSwitch } = parsed.data)
     } catch (error) {
-      console.error(`[antumi-core] cannot read ${this.file}:`, error instanceof Error ? error.message : error)
+      console.error(`[starisland-core] cannot read ${this.file}:`, error instanceof Error ? error.message : error)
     }
     await Promise.all(this.list().accounts.map((account) => this.check(account.agent, account.id)))
   }
@@ -327,7 +327,7 @@ export class AgentAccountStore {
     return !payload || !adapterOf(agent).accounts?.credits?.sessionEnded(sessionOf(payload), Date.now())
   }
 
-  // Where the token an account reads its credits with came from: a sign-in in the browser, which Antumi renews, or one the user gave.
+  // Where the token an account reads its credits with came from: a sign-in in the browser, which Starisland renews, or one the user gave.
   creditsFrom(agent: AgentKind, id: string): 'browser' | 'token' | null {
     const payload = this.deps.credentials?.get(CREDITS_CREDENTIAL, keyInstance(agent, id))?.payload
     return !payload?.token ? null : payload.source === 'browser' ? 'browser' : 'token'
@@ -601,7 +601,7 @@ export class AgentAccountStore {
     const longestRested = this.list().accounts.slice().sort((a, b) => (this.spentAt.get(key(a.agent, a.id)) ?? 0) - (this.spentAt.get(key(b.agent, b.id)) ?? 0))
     const next = pickAccount(longestRested, usage, agent, spent, now)
     if (!next) return null
-    this.setActive(agent, next.id).catch((error: unknown) => console.error('[antumi-core] cannot save the active account', error))
+    this.setActive(agent, next.id).catch((error: unknown) => console.error('[starisland-core] cannot save the active account', error))
     return next.id
   }
 
@@ -648,7 +648,7 @@ export class AgentAccountStore {
       })
       void this.deps.waitForExit(terminal.id).then(async (exitCode) => {
         try {
-          if (exitCode === 0) await accounts.afterLogin?.(home, loginBackend).catch((error: unknown) => console.error('[antumi-core] post-login sync failed', error))
+          if (exitCode === 0) await accounts.afterLogin?.(home, loginBackend).catch((error: unknown) => console.error('[starisland-core] post-login sync failed', error))
           const reading = await this.check(agent, id)
           if (added) {
             const same = this.signedIn.get(key(agent, id)) ? sameSignIn(this.list().accounts, this.require(agent, id), this.signedIn) : null

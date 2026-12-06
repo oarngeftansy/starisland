@@ -4,7 +4,7 @@ import { useOccludesBrowser } from '../browser-occlusion'
 import { useProjectTrust } from '../project-trust'
 import { CloseIcon } from './icons'
 
-// Asks before Antumi first runs a project's own commands, and again whenever they change: they
+// Asks before Starisland first runs a project's own commands, and again whenever they change: they
 // come from the repo, which the user may not have written.
 export function ProjectTrustDialog() {
   const asking = useProjectTrust((state) => state.asking)

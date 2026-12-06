@@ -44,7 +44,7 @@ export type MobilePairing = z.infer<typeof MobilePairing>
 export const MobileGatewayState = z.enum(['off', 'starting', 'running', 'failed'])
 export type MobileGatewayState = z.infer<typeof MobileGatewayState>
 
-// Antumi's own bridge on the user's server (docs/MOBILE.md): this computer keeps a connection open
+// Starisland's own bridge on the user's server (docs/MOBILE.md): this computer keeps a connection open
 // to it, and phones reach the computer through it with what the gateway already encrypts.
 export const MobileBridgeState = z.enum(['off', 'connecting', 'connected', 'failed'])
 export type MobileBridgeState = z.infer<typeof MobileBridgeState>

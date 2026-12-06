@@ -31,7 +31,7 @@ function grantAction(grant: ApprovalGrant): string {
   const what = listed(grant.values)
   switch (grant.kind) {
     case 'rules': {
-      // Command prefixes, as Antumi writes them for Bash, read as Codex's do: what they start with.
+      // Command prefixes, as Starisland writes them for Bash, read as Codex's do: what they start with.
       const prefixes = grant.values.map((value) => /^Bash\((.+?)(?::\*| \*)\)$/.exec(value)?.[1])
       if (grant.behavior === 'allow' && prefixes.every((prefix) => prefix !== undefined)) return t('approvalChoiceText.donTAskForCommandsStartingWith', { value1: listed(prefixes.map(String)) })
       return grant.behavior === 'deny' ? t('approvalChoiceText.neverAllow', { what: what }) : grant.behavior === 'ask' ? t('approvalChoiceText.alwaysAskBefore', { what: what }) : t('approvalChoiceText.donTAskBefore', { what: what })

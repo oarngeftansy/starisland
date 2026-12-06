@@ -160,7 +160,7 @@ export class SquadCallService {
     setImmediate(() => {
       this.scheduled = false
       if (this.closed) return
-      void this.serially(() => this.advance()).catch((error: unknown) => console.error('[antumi-core] team call failed', error))
+      void this.serially(() => this.advance()).catch((error: unknown) => console.error('[starisland-core] team call failed', error))
     })
   }
   async reconcile(): Promise<void> {
@@ -241,7 +241,7 @@ export class SquadCallService {
     if ((mode === call.permissionMode && allowBypass === call.allowBypass) || !modes.includes(mode)) return
     this.patch(call.id, { permissionMode: mode, allowBypass })
     // Not awaited: the run's chain may be busy starting a member, and calls must not wait on it.
-    void this.squads.setPermissionMode(run.id, mode, allowBypass).catch((error: unknown) => console.error('[antumi-core] following the calling conversation\'s mode failed', error))
+    void this.squads.setPermissionMode(run.id, mode, allowBypass).catch((error: unknown) => console.error('[starisland-core] following the calling conversation\'s mode failed', error))
   }
   private patch(id: string, fields: Partial<SquadCall>): SquadCall {
     const call = this.store.patch(id, fields); this.options.changed(call); return call

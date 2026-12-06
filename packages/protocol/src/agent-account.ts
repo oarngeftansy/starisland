@@ -5,7 +5,7 @@ import { quotaVerdict, type AgentUsage, type QuotaState } from './usage'
 
 // Accounts an agent signs in to (Settings → Agent → 账号): each runs in a config folder of its own,
 // which core points the agent's process at. The default account is the user's own folder, as the
-// agent finds it without Antumi; it is always there and cannot be removed.
+// agent finds it without Starisland; it is always there and cannot be removed.
 
 export const DEFAULT_ACCOUNT = 'default'
 
@@ -31,7 +31,7 @@ export const AgentAccount = z.object({
   // For an agent that reads the credits of an account with a token the user gave it (WorkBuddy's): whether it holds one,
   // and whether it claims the day's check-in by itself. Never the token. Older cores leave both out.
   credits: z.boolean().optional(),
-  // Where the token came from: a sign-in in the browser (renewed by Antumi), or one the user gave.
+  // Where the token came from: a sign-in in the browser (renewed by Starisland), or one the user gave.
   creditsFrom: z.enum(['browser', 'token']).optional(),
   // Of a browser sign-in: 'ended' when WorkBuddy says it is gone (sign in again), else why its last renewal failed. Absent when well.
   loginNote: z.string().max(300).optional(),

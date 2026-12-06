@@ -7,7 +7,7 @@ import { OMP_MODE_COMMAND, OMP_MODES } from './omp-modes'
 
 // Its tools whose ACP kind already names them (execute, edit, read, search).
 const BUILT_IN_BY_KIND: ReadonlySet<string> = new Set(['bash', 'edit', 'write', 'read', 'grep', 'glob'])
-// Antumi's tools named with the server's own prefix, which omp drops from what it calls them.
+// Starisland's tools named with the server's own prefix, which omp drops from what it calls them.
 const PREFIXED: ReadonlySet<string> = new Set([...Object.values(AGENT_CALL_TOOLS), ...Object.values(SQUAD_CALL_TOOLS), ...Object.values(MANAGEMENT_TOOLS), ...Object.values(PULL_REQUEST_TOOLS)].filter((tool) => tool.startsWith(`${RESERVED_MCP_SERVER_NAME}_`)))
 const ANTUMI = `mcp__${RESERVED_MCP_SERVER_NAME}_`
 
@@ -17,7 +17,7 @@ export function ompMcpToolName(server: string, tool: string): string {
   return `mcp__${server}_${tool.startsWith(`${server}_`) ? tool.slice(server.length + 1) : tool}`
 }
 
-// Antumi's name for a tool omp names: its own as antumi.<tool>, as Codex and Cursor name them;
+// Starisland's name for a tool omp names: its own as antumi.<tool>, as Codex and Cursor name them;
 // null leaves a built-in tool to its kind.
 function antumiToolName(name: string | undefined): string | null {
   if (!name || BUILT_IN_BY_KIND.has(name)) return null
@@ -27,7 +27,7 @@ function antumiToolName(name: string | undefined): string | null {
   return `${RESERVED_MCP_SERVER_NAME}.${PREFIXED.has(prefixed) ? prefixed : rest}`
 }
 
-// An approval as omp asks one, its own or Antumi's extension's (ctx.ui.select): a form whose one
+// An approval as omp asks one, its own or Starisland's extension's (ctx.ui.select): a form whose one
 // field picks among Approve, Approve <tool> for this session and Deny.
 const Approval = z.looseObject({ mode: z.literal('form'), message: z.string().startsWith('Allow tool: '), requestedSchema: z.looseObject({ properties: z.record(z.string(), z.looseObject({ enum: z.array(z.string()) })) }) })
 // A call's result: what it says as content (a command's call also shows the command it runs there
@@ -36,7 +36,7 @@ const Approval = z.looseObject({ mode: z.literal('form'), message: z.string().st
 const ToolResult = z.looseObject({ content: z.array(z.unknown()), details: z.looseObject({ exitCode: z.number().int().optional(), wallTimeMs: z.number().optional(), timedOut: z.unknown().optional(), async: z.unknown().optional() }) })
 const TextBlock = z.looseObject({ type: z.literal('text'), text: z.string() })
 
-// omp's ACP (`omp acp`), with Antumi's extension holding every mode (omp-extension.ts).
+// omp's ACP (`omp acp`), with Starisland's extension holding every mode (omp-extension.ts).
 export const ompDialect: AcpDialect = {
   name: 'omp',
   idPrefix: 'omp',
@@ -71,7 +71,7 @@ export const ompDialect: AcpDialect = {
     if (!allow || !deny) return null
     const allowForSession = schema.enum.find((value) => value.startsWith('Approve ') && value.endsWith(' for this session'))
     const name = tool === 'bash' ? 'commandExecution' : tool === 'write' || tool === 'edit' ? 'fileChange' : antumiToolName(tool) ?? tool
-    // Antumi's extension says a command as $ <command> and an edit by its files, one a line.
+    // Starisland's extension says a command as $ <command> and an edit by its files, one a line.
     const detail = details.join('\n').trim()
     const command = detail.startsWith('$ ') && !detail.includes('\n') ? detail.slice(2) : null
     const [file, ...more] = name === 'fileChange' && !detail.includes(':') ? detail.split('\n') : []

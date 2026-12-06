@@ -10,8 +10,8 @@ import { GEMINI_RELAY_ENV } from './agents/antigravity/gemini-relay'
 import { PROVIDER_KEY_ENV, PROVIDER_MARK_ENV } from './provider-launch'
 
 // What an agent starts in place of one of the user's MCP servers (mcp-main --run): it reads the
-// server and its secrets from Antumi's files, so neither the agent's configuration, its command line
-// nor Antumi's logs ever hold them. A command is started with its env added and the agent's stdio
+// server and its secrets from Starisland's files, so neither the agent's configuration, its command line
+// nor Starisland's logs ever hold them. A command is started with its env added and the agent's stdio
 // handed straight to it; an address is reached over HTTP, this process carrying the messages.
 // readOnly: the agent sees and calls only the server's read-only tools (see ReadOnlyToolFilter), so
 // this process carries a command's messages too.
@@ -22,7 +22,7 @@ export async function runUserMcp(home: string, name: string, readOnly = false): 
   const store = new McpServerStore(paths.mcpServers, credentials)
   await store.load()
   const server = store.resolve(name)
-  if (!server) throw new Error(`Antumi 里没有名为 ${name} 的 MCP 服务器`)
+  if (!server) throw new Error(`Starisland 里没有名为 ${name} 的 MCP 服务器`)
   const filter = readOnly ? new ReadOnlyToolFilter() : null
   if (server.transport.type === 'stdio') await runCommand(server.transport, filter)
   else await bridge(server.transport, filter)
@@ -43,7 +43,7 @@ function agentMessage(line: string): Record<string, unknown> | null {
 }
 
 // What the user's server starts with of this launcher's environment. ELECTRON_RUN_AS_NODE is set
-// where the launcher runs as Antumi's bundled Node, which the server is not. An agent on a model
+// where the launcher runs as Starisland's bundled Node, which the server is not. An agent on a model
 // provider passes its environment on, the provider's key with it, which the server is not given;
 // nor where ZCode's file with the key is (zcode-provider.ts).
 export function serverEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {

@@ -19,7 +19,7 @@ async function readJson(file: string): Promise<unknown> {
   try { return raw === null ? null : JSON.parse(raw) } catch { return null }
 }
 
-// Browser-internal and extension pages belong to their browser, never to Antumi's Chromium.
+// Browser-internal and extension pages belong to their browser, never to Starisland's Chromium.
 function pageUrl(raw: unknown): string | null {
   if (typeof raw !== 'string' || raw.length > 4096 || /[{}]/.test(raw)) return null
   if (raw.trim() === 'about:blank') return 'about:blank'

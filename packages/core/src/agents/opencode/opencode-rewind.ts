@@ -36,14 +36,14 @@ async function userMessages(at: RewindSession): Promise<OpenCodeUserMessage[]> {
   }
 }
 
-// Ahead of a process's first message goes Antumi's note, which the chat leaves out.
+// Ahead of a process's first message goes Starisland's note, which the chat leaves out.
 function said(kept: string, text: string): boolean {
   const message = text.trim()
   const held = kept.trim()
   return message !== '' && (held === message || held.endsWith(`\n\n${message}`))
 }
 
-// The user message of OpenCode's that one of Antumi's is, among those between the agent's messages
+// The user message of OpenCode's that one of Starisland's is, among those between the agent's messages
 // around it: the first with its words, or for a command, which it keeps expanded, or a message of
 // images alone, the only one there. Where none came before it in this stage, the whole session
 // before is open, so its words must be unique.

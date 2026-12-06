@@ -19,7 +19,7 @@ function gitFailure(error: unknown): string {
 export type MemoryDeps = {
   chats: { get(id: string): Conversation; isUnattended(id: string): boolean }
   profiles: { saved(id: string): AgentProfile | null; available(conversationId: string): AgentProfile[] }
-  // Whether the task's text was written outside Antumi: a tracker's issue, a chat platform's asker.
+  // Whether the task's text was written outside Starisland: a tracker's issue, a chat platform's asker.
   taskFromOutside(taskId: string): boolean
   // The squad run a member's conversation names: its task, and its leader's conversation.
   squadRun(runId: string): { taskId: string; leaderConversationId: string | null } | null

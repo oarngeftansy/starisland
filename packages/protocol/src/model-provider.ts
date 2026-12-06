@@ -112,7 +112,7 @@ export function sameModels(models: readonly ProviderModel[], others: readonly Pr
 // As clients see one: endpoints already resolved (a preset's come from the preset table), never the
 // key. revision rises with each save, so whatever is kept by provider can tell an edit.
 // auth: how the key goes (x-goog-api-key by default, or Authorization: Bearer). proxy: whether
-// requests follow Antumi's agent proxy or connect directly to the endpoint.
+// requests follow Starisland's agent proxy or connect directly to the endpoint.
 export const GeminiAuth = z.enum(['api_key', 'auth_token'])
 export type GeminiAuth = z.infer<typeof GeminiAuth>
 export const GeminiProxy = z.enum(['follow', 'direct'])

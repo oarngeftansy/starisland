@@ -39,14 +39,14 @@ export class SourceUpdates {
   private stopped = false
   private activeTargets = new Set<string>()
   constructor(private readonly store: SourceUpdateStore, private readonly sources: Pick<SourceService, 'updateConnection'>, private readonly hooks: Hooks, private readonly now: () => number = Date.now) {}
-  // Comments Antumi posted itself (docs/SOURCE-WRITEBACK.md): never new, never sent to an agent.
+  // Comments Starisland posted itself (docs/SOURCE-WRITEBACK.md): never new, never sent to an agent.
   private own: (source: TaskSource) => ReadonlySet<string> = () => new Set()
   setOwnComments(own: (source: TaskSource) => ReadonlySet<string>): void { this.own = own }
   setQuestions(questions: SourceUpdateQuestions): void { this.questions = questions }
 
   start(): void {
     this.stopped = false
-    const poll = (questions: boolean) => void this.poll(questions).catch((error: unknown) => console.error('[antumi-core] syncing source comments failed:', error))
+    const poll = (questions: boolean) => void this.poll(questions).catch((error: unknown) => console.error('[starisland-core] syncing source comments failed:', error))
     poll(false)
     this.timer = setInterval(() => poll(false), POLL_MS)
     this.timer.unref()
@@ -148,7 +148,7 @@ export class SourceUpdates {
     return { target, item, comments, deliveries, reserved }
   }
   summary(target: SourceUpdateTarget): SourceUpdateSummary { return this.summaryOf(this.owner(target)) }
-  // Every comment synced on a target's issue, Antumi's own included, in the order they came.
+  // Every comment synced on a target's issue, Starisland's own included, in the order they came.
   comments(target: SourceUpdateTarget): StoredComment[] {
     const record = this.store.target(target)
     return record ? this.store.comments(record.itemId) : []
@@ -211,7 +211,7 @@ export class SourceUpdates {
       if (connection && (!item.binding || item.binding === connection.binding)) this.store.saveItem({ ...item, blocked: false, retryAt: 0 })
     }
     this.changed()
-    void this.poll().catch((error: unknown) => console.error('[antumi-core] syncing source comments failed:', error))
+    void this.poll().catch((error: unknown) => console.error('[starisland-core] syncing source comments failed:', error))
   }
   changed(): void {
     const owners = this.hooks.owners()
@@ -297,7 +297,7 @@ export class SourceUpdates {
       // Only once paging is through: a reply on a later page is not there yet.
       if (!continuation) {
         try { this.questions?.synced(owners.map((owner) => owner.target), item.attemptedAt) }
-        catch (error) { console.error('[antumi-core] looking at replies to a question failed:', error) }
+        catch (error) { console.error('[starisland-core] looking at replies to a question failed:', error) }
       }
       if (continuation && !this.stopped) {
         const timer = setTimeout(() => {

@@ -372,8 +372,8 @@ function AwakeButton() {
   )
 }
 
-// How many worktrees Antumi has laid out and what they take, and how many could go: they are never
-// removed of Antumi's own accord, so this is where the user sees them pile up.
+// How many worktrees Starisland has laid out and what they take, and how many could go: they are never
+// removed of Starisland's own accord, so this is where the user sees them pile up.
 function WorktreeButton() {
   const supported = useWorktreesSupported()
   const list = useWorktrees((s) => s.list)

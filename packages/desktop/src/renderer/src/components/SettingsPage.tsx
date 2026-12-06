@@ -671,7 +671,7 @@ function AboutSettings() {
       <UpdateSettings />
       <SettingsRow label={t('SettingsPage.protocolVersion')} control={() => <span className="mono">{PROTOCOL_VERSION}</span>} />
       <SettingsRow
-        label="Antumi core"
+        label="Starisland core"
         control={() => (
           <span className="connection" data-state={connection}>
             <span className="connection-dot" aria-hidden="true" />
@@ -1016,7 +1016,7 @@ const KNOWLEDGE_SECTION: Section = localized(() => ({
   Body: KnowledgeBaseSettings
 }))
 
-// The browser Antumi hosts for chat agents, where core offers one; it follows the task sources.
+// The browser Starisland hosts for chat agents, where core offers one; it follows the task sources.
 const BROWSER_SECTION: Section = localized(() => ({
   id: 'browser',
   group: t('SettingsPage.integrations'),
@@ -1041,7 +1041,7 @@ const LAN_COLLAB_SECTION: Section = localized(() => ({
   id: 'lan-collab',
   group: t('SettingsPage.integrations'),
   title: getLocale() === 'en' ? 'LAN Collaboration' : '局域网协作',
-  description: getLocale() === 'en' ? 'Share this Antumi workspace with teammates on your local network' : '与同一局域网的同事实时共享完整 Antumi 工作台、会话与群聊',
+  description: getLocale() === 'en' ? 'Share this Starisland workspace with teammates on your local network' : '与同一局域网的同事实时共享完整 Starisland 工作台、会话与群聊',
   keywords: ['局域网', '协作', '多人', '共享', '口令', '队友', 'lan', 'collaboration', 'team', 'share', 'pin', '18800'],
   Icon: PersonIcon,
   Body: LanCollabSettings,
@@ -1205,7 +1205,7 @@ export function SettingsPage() {
             </div>
           ))}
         </nav>
-        <footer className="settings-nav-footer"><span>Antumi</span><span>v{packageJson.version}</span></footer>
+        <footer className="settings-nav-footer"><span>Starisland</span><span>v{packageJson.version}</span></footer>
       </aside>
 
       <main className="settings-content" ref={content}>

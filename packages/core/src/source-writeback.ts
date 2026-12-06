@@ -276,7 +276,7 @@ export class SourceWriteback {
       try {
         await this.deliver(intent)
       } catch (error) {
-        console.error(`[antumi-core] writing back for task ${intent.taskId} failed:`, error instanceof Error ? error.message : error)
+        console.error(`[starisland-core] writing back for task ${intent.taskId} failed:`, error instanceof Error ? error.message : error)
         this.store.dropIntent(intent.id)
       } finally {
         this.delivering.delete(intent.id)
@@ -448,7 +448,7 @@ export class SourceWriteback {
     const reply = owner.conversationId ? this.hooks.lastReply(owner.conversationId)?.trim() : null
     if (!reply || !owner.conversationId) return this.save(this.record(owner, 'comment', trigger, '', null, { state: 'skipped', reason: 'Agent 没有写总结，也没有可用的回复，没有发评论', ...mark }))
     const condensed = await this.condense?.(owner.conversationId, owner.source.name, reply, guidance).catch((error: unknown) => {
-      console.error('[antumi-core] condensing the last reply for an issue failed:', error instanceof Error ? error.message : error)
+      console.error('[starisland-core] condensing the last reply for an issue failed:', error instanceof Error ? error.message : error)
       return null
     }) ?? null
     if (condensed) return this.guardedPost(owner, writer, this.hooks.sanitize?.(owner, condensed) ?? condensed, trigger, 'last-reply', mark, dryRun)

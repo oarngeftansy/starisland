@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { linkShared, type SharedEntry } from '../../agent-account-home'
 import { parseJson } from '../../usage-source'
 import type { AccountSupport } from '../agent-adapter'
-// The user's own folder, as TRAE CLI finds it without Antumi (TRAE_HOME, or ~/.trae).
+// The user's own folder, as TRAE CLI finds it without Starisland (TRAE_HOME, or ~/.trae).
 export function traeDefaultHome(env: NodeJS.ProcessEnv = process.env): string {
   return env.TRAE_HOME || path.join(os.homedir(), '.trae')
 }

@@ -1,7 +1,7 @@
 import type { AgentDescriptor } from './agent-descriptor'
 
 // Pi asks nothing before a tool runs, so ask and bypass are both Pi as it comes. acceptEdits, plan
-// and readOnly are Antumi's, held by the extension it loads into Pi (core agents/pi/pi-extension.ts):
+// and readOnly are Starisland's, held by the extension it loads into Pi (core agents/pi/pi-extension.ts):
 // it refuses rather than asks, so acceptEdits also serves runs with nobody to answer.
 export const pi: AgentDescriptor = {
   translations: { en: {

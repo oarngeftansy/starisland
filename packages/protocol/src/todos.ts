@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { antumiToolName } from './chat'
 
-// What is left to do after a turn, kept per conversation by Antumi rather than in an agent's session,
+// What is left to do after a turn, kept per conversation by Starisland rather than in an agent's session,
 // so it outlives the turn, a restart and a handoff: what the agent writes down for the user (or for
 // whichever agent goes on), and what the user adds. Grouped as a reply lists them: a heading, the
 // items under it. Not the agent's own step list for the turn (ChatTodo), which it replaces at will.
@@ -47,7 +47,7 @@ export function openTodoCount(groups: readonly Pick<TodoGroup, 'items'>[]): numb
   return groups.reduce((sum, group) => sum + group.items.filter((item) => !item.done).length, 0)
 }
 
-// The agent's tools for them, through Antumi's MCP server. Named for the user: an agent that sees
+// The agent's tools for them, through Starisland's MCP server. Named for the user: an agent that sees
 // only the names (Claude Code defers MCP tools) would take a bare todo for its own plan.
 export const TODO_TOOLS = ['list', 'add', 'check'] as const
 export type TodoToolKind = (typeof TODO_TOOLS)[number]

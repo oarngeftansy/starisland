@@ -70,7 +70,7 @@ export function effortLabel(effort: string): string {
   return EFFORT_LABEL[effort] ?? effort
 }
 
-// A choice the stage reports but does not list (a mode Antumi has no name for) still shows.
+// A choice the stage reports but does not list (a mode Starisland has no name for) still shows.
 function withCurrent(values: readonly string[], current: string | null): string[] {
   return current && !values.includes(current) ? [current, ...values] : [...values]
 }

@@ -16,7 +16,7 @@ export function bridgeInstallScript(bundle: Uint8Array, port = MOBILE_BRIDGE_DEF
   const packed = gzipSync(bundle, { level: 9 }).toString('base64').replace(/.{1,76}/g, '$&\n').trimEnd()
   return [
     `bash <<'ANTUMI_BRIDGE'`,
-    '# Antumi bridge: passes phones\' encrypted connections on to their computers. Safe to run again.',
+    '# Starisland bridge: passes phones\' encrypted connections on to their computers. Safe to run again.',
     'set -e',
     // A Node already there is used as it is, never replaced: something else on the server may need it.
     'if ! command -v node >/dev/null 2>&1; then',
@@ -27,7 +27,7 @@ export function bridgeInstallScript(bundle: Uint8Array, port = MOBILE_BRIDGE_DEF
     'fi',
     'if ! command -v node >/dev/null 2>&1; then echo "Could not install Node.js: install Node.js 14 or later, then run this again."; exit 1; fi',
     'if [ "$(node -p \'process.versions.node.split(".")[0]\')" -lt 14 ]; then',
-    '  echo "Found Node.js $(node -v) at $(command -v node); the Antumi bridge needs 14 or later. Upgrade it, then run this again."',
+    '  echo "Found Node.js $(node -v) at $(command -v node); the Starisland bridge needs 14 or later. Upgrade it, then run this again."',
     '  exit 1',
     'fi',
     'mkdir -p /opt/antumi-bridge',
@@ -37,7 +37,7 @@ export function bridgeInstallScript(bundle: Uint8Array, port = MOBILE_BRIDGE_DEF
     'mv /opt/antumi-bridge/bridge-server.mjs.partial /opt/antumi-bridge/bridge-server.mjs',
     `cat > /etc/systemd/system/antumi-bridge.service <<EOF`,
     '[Unit]',
-    'Description=Antumi bridge',
+    'Description=Starisland bridge',
     'After=network-online.target',
     'Wants=network-online.target',
     '',

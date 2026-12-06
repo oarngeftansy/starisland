@@ -294,7 +294,7 @@ export function createRpcHandlers(
         kind: 'memory', conversationId: id, baseline: () => conversations.costBaseline(id)
       }, conversations.quickProvider(id))).text
     },
-    failed: (error) => console.error('[antumi-core] memory review failed', error)
+    failed: (error) => console.error('[starisland-core] memory review failed', error)
   }) : null
   const formatSuggestions = new FormatSuggestions(quick)
   const danmaku = danmakuCorpus ? new DanmakuService({
@@ -352,7 +352,7 @@ export function createRpcHandlers(
   const cliInstaller = new AgentCliInstaller(environment, terminals)
   const ports = new PortService(sessions, () => ({ terminals: terminals.list(), conversations: conversations.listAll(), tasks: service.list() }))
   // An agent's own terminals: run in the conversation's folder unless it names another, and
-  // asked about in the chat where the agent asks nothing for Antumi's MCP tools.
+  // asked about in the chat where the agent asks nothing for Starisland's MCP tools.
   const agentTerminals = new AgentTerminals(
     (id) => {
       const conversation = conversations.get(id)
@@ -745,7 +745,7 @@ export function createRpcHandlers(
     'channels.taskFeedback': ({ taskId }) => channelService().taskFeedback(taskId),
     'channels.continueTask': ({ taskId }) => userTask(taskId, () => channelService().continueTask(taskId)),
     'channelTools.call': ({ conversationId, tool, arguments: args }, connection) => {
-      // Only Antumi's MCP server for that conversation asks, never a client for another's.
+      // Only Starisland's MCP server for that conversation asks, never a client for another's.
       if (!ownsChannelTools(connection, conversationId)) throw new Rejection('channel-tools-only', 'only a channel conversation\'s own tools may call this')
       return channelService().callTool(conversationId, tool, args)
     },

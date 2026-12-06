@@ -31,11 +31,11 @@ export class SourceConfigStore {
       const raw = await readJsonIfExists(this.file)
       const parsed = raw === undefined ? null : SourcesFile.safeParse(raw)
       if (parsed && !parsed.success) {
-        console.error(`[antumi-core] ${this.file} is not a sources file; ignoring it until settings are saved`)
+        console.error(`[starisland-core] ${this.file} is not a sources file; ignoring it until settings are saved`)
       }
       this.instances = parsed?.success ? parsed.data.instances : []
     } catch (error) {
-      console.error(`[antumi-core] cannot read ${this.file}:`, error instanceof Error ? error.message : error)
+      console.error(`[starisland-core] cannot read ${this.file}:`, error instanceof Error ? error.message : error)
       this.instances = []
     }
   }

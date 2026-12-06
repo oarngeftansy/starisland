@@ -60,7 +60,7 @@ export class BridgeServer {
     this.sockets = new WebSocketServer({ noServer: true, maxPayload: this.limits.maxPayload })
     this.http = createServer((request, response) => {
       response.writeHead(request.url === '/' ? 200 : 404, { 'content-type': 'text/plain' })
-      response.end(request.url === '/' ? 'Antumi bridge\n' : 'Not found\n')
+      response.end(request.url === '/' ? 'Starisland bridge\n' : 'Not found\n')
     })
     this.http.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => this.upgrade(request, socket, head))
   }

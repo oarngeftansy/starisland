@@ -19,7 +19,7 @@ import { ompDialect } from './omp-dialect'
 const execute = promisify(execFile)
 
 // The release from which a server that fails to connect no longer fails session/new (Orca's
-// omp-mcp-servers.ts): Antumi sends the user's own servers, any of which may be down. It also has
+// omp-mcp-servers.ts): Starisland sends the user's own servers, any of which may be down. It also has
 // ACP (17.0.5) and loads a --plugin-dir's skills (18.1.9).
 export const OMP_MIN_VERSION = '18.12.6'
 
@@ -52,7 +52,7 @@ export async function requireOmp(): Promise<string> {
   const command = await findOnPath('omp', process.env.PATH ?? '', process.platform)
   if (!command) throw new Rejection('omp-cli-missing', '未找到 omp，请安装后重新检测')
   const version = await ompVersion(command)
-  checkCliVersion(command, version, ompCompatible(version), new Rejection('omp-upgrade-required', `请升级 omp，Antumi 需要 ${OMP_MIN_VERSION} 以上版本`))
+  checkCliVersion(command, version, ompCompatible(version), new Rejection('omp-upgrade-required', `请升级 omp，Starisland 需要 ${OMP_MIN_VERSION} 以上版本`))
   return command
 }
 

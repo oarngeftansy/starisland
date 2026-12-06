@@ -71,7 +71,7 @@ export class SourceQuestionStore {
       catch { parsed = undefined }
       const question = SourceQuestion.safeParse(parsed)
       if (question.success) return [question.data]
-      console.error('[antumi-core] skipping a source question this version cannot read')
+      console.error('[starisland-core] skipping a source question this version cannot read')
       return []
     })
   }
