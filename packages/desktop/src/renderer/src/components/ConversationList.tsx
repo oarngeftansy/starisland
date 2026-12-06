@@ -156,29 +156,20 @@ function TaskMeta({ task, conversation, heading = 'none' }: { task: Task; conver
   const squadRun = useCore((s) => Object.values(s.squadRuns).find((run) => run.taskId === task.id))
   const squad = useCore((s) => (task.squadId ? s.squads[task.squadId] : undefined))
   const squadMembers = squadRun?.squad.members ?? squad?.members ?? []
-  const workMemberIds = new Set((squadRun?.works ?? []).map((work) => work.memberId))
-  const memberMarks = (() => {
-    const seen = new Map<typeof conversation.agent, string[]>()
-    const add = (kind: typeof conversation.agent, name: string) => {
-      const names = seen.get(kind) ?? []
-      if (!names.includes(name)) names.push(name)
-      seen.set(kind, names)
-    }
-    const leaderId = squadRun?.squad.leaderId ?? squad?.leaderId
-    const leaderName = squadMembers.find((member) => member.id === leaderId)?.name ?? agent
-    add(conversation.agent, leaderName)
-    // Prioritize members who have actually been dispatched in this run, then other squad members.
-    for (const member of squadMembers) if (workMemberIds.has(member.id)) add(member.agent, member.name)
-    for (const member of squadMembers) if (!workMemberIds.has(member.id)) add(member.agent, member.name)
-    return [...seen.entries()]
-  })()
+  const leaderId = squadRun?.squad.leaderId ?? squad?.leaderId
+  const orderedMembers = squadMembers.length > 0
+    ? [
+        ...squadMembers.filter((member) => member.id === leaderId),
+        ...squadMembers.filter((member) => member.id !== leaderId)
+      ]
+    : []
   return (
     <>
-      {heading !== 'agent' && (memberMarks.length > 1 ? (
+      {heading !== 'agent' && (orderedMembers.length > 1 ? (
         <span className="discussion-marks">
-          {memberMarks.map(([kind, names]) => (
-            <span key={kind} className="conversation-agent" role="img" aria-label={`${names.join('、')}（${agentLabel(kind)}）`} title={`${names.join('、')}（${agentLabel(kind)}）`}>
-              <AgentIcon agent={kind} />
+          {orderedMembers.map((member) => (
+            <span key={member.id} className="conversation-agent" role="img" aria-label={`${member.name}（${agentLabel(member.agent)}）`} title={`${member.name}（${agentLabel(member.agent)}）`}>
+              <AgentIcon agent={member.agent} />
             </span>
           ))}
         </span>

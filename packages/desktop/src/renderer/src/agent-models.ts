@@ -40,17 +40,18 @@ export type ResolvedModel = {
   effort: string | undefined
 }
 
-// A choice as the catalog can take it: a model it lists, an effort that model takes.
+// A choice as the catalog can take it: a model it lists, an effort that model takes (defaulting to high).
 export function resolveModel(catalog: ChatCatalog | null | undefined, choice: ModelChoice): ResolvedModel {
   const defaultModel = catalog?.models.find((each) => each.isDefault)
   const picked = catalog?.models.find((each) => each.id === choice.model)
   const model = picked ?? defaultModel
   const efforts = model?.efforts ?? []
+  const defaultEffort = efforts.includes('high') ? 'high' : efforts.at(-1)
   return {
     defaultModel,
     model,
     modelId: picked?.id,
     efforts,
-    effort: choice.effort && efforts.includes(choice.effort) ? choice.effort : undefined
+    effort: choice.effort && efforts.includes(choice.effort) ? choice.effort : defaultEffort
   }
 }

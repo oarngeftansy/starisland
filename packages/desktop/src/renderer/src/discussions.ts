@@ -78,7 +78,7 @@ export function defaultWarRoomMembers(profiles: readonly AgentProfile[], install
       agent: profile.agent,
       ...(profile.modelProvider ? { modelProvider: profile.modelProvider } : {}),
       ...(profile.model ? { model: profile.model } : {}),
-      ...(profile.effort ? { effort: profile.effort } : {}),
+      effort: profile.effort ?? 'high',
       name,
       role: (profile.description || profile.instructions || '').slice(0, 600)
     })
@@ -87,8 +87,8 @@ export function defaultWarRoomMembers(profiles: readonly AgentProfile[], install
   if (picked.length < 2) {
     const first = installed[0] ?? 'antigravity'
     const second = installed.find((agent) => agent !== first) ?? first
-    if (picked.length === 0) picked.push({ agent: first, name: 'Carbon', role: '主理人与方案统筹，负责拆解需求与把控整体节奏' })
-    if (picked.length < 2) picked.push({ agent: second, name: 'Astra', role: '全栈工程执行，负责写代码、调试与验证落地' })
+    if (picked.length === 0) picked.push({ agent: first, effort: 'high', name: 'Carbon', role: '主理人与方案统筹，负责拆解需求与把控整体节奏' })
+    if (picked.length < 2) picked.push({ agent: second, effort: 'high', name: 'Astra', role: '全栈工程执行，负责写代码、调试与验证落地' })
   }
   const chairIdx = picked.findIndex((member) => /carbon|主理|统筹/i.test(member.name) || /统筹|主理/.test(member.role ?? ''))
   return { members: picked, chair: chairIdx >= 0 ? chairIdx : 0 }

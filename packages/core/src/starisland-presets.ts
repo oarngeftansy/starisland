@@ -40,7 +40,7 @@ export async function ensureStarislandPresets(options: {
   const ensureProfile = (spec: Parameters<AgentProfileService['save']>[0]): AgentProfile => {
     const found = existingProfiles.get(spec.name)
     if (found) {
-      if (found.capability !== 'develop' || found.delegationMode !== 'bypass' || /只读/.test(found.description) || /只读/.test(found.instructions)) {
+      if (found.capability !== 'develop' || found.delegationMode !== 'bypass' || found.effort !== 'high' || /只读/.test(found.description) || /只读/.test(found.instructions)) {
         const upgraded = options.profiles.save({
           ...spec,
           callableProfiles: spec.callableProfiles ?? found.callableProfiles,
@@ -62,7 +62,7 @@ export async function ensureStarislandPresets(options: {
       description: '前端视觉与交互总监（Google Gemini 4 Neon）· 专管 UI 排版、样式动效、交互逻辑与预览原型',
       agent: 'antigravity',
       model: 'gemini-4-neon',
-      effort: 'low',
+      effort: 'high',
       modelProvider: null,
       capability: 'develop',
       delegationMode: 'bypass',
@@ -80,7 +80,7 @@ export async function ensureStarislandPresets(options: {
       description: '执行工程总监（Codex GPT-6 Astra）· 专管后端逻辑、核心算法、数据存储、自动化单测与 AI 生图资产',
       agent: 'codex',
       model: 'gpt-6-astra',
-      effort: 'low',
+      effort: 'high',
       modelProvider: null,
       capability: 'develop',
       delegationMode: 'bypass',
@@ -98,7 +98,7 @@ export async function ensureStarislandPresets(options: {
       description: '工程目录与资产管家（Codex GPT-6 Astra）· 专管目录分类规范、历史文件安全归档与防屎山治理',
       agent: 'codex',
       model: 'gpt-6-astra',
-      effort: 'low',
+      effort: 'high',
       modelProvider: null,
       capability: 'develop',
       delegationMode: 'bypass',
@@ -116,7 +116,7 @@ export async function ensureStarislandPresets(options: {
       description: '监督与质量验收官（Google Gemini 4 Neon）· 方案拆解、盲点审查、实机测试验证与独立质量验收',
       agent: 'antigravity',
       model: 'gemini-4-neon',
-      effort: 'low',
+      effort: 'high',
       modelProvider: null,
       capability: 'develop',
       delegationMode: 'bypass',
@@ -134,7 +134,7 @@ export async function ensureStarislandPresets(options: {
       description: '总制作人与文案总监（Google Gemini 4 Carbon）· 全局范围排期统筹与全部 Prompt/文案亲自定稿落地',
       agent: 'antigravity',
       model: 'gemini-4-carbon',
-      effort: 'low',
+      effort: 'high',
       modelProvider: null,
       capability: 'develop',
       delegationMode: 'bypass',
@@ -148,7 +148,22 @@ export async function ensureStarislandPresets(options: {
       ].join('\n\n')
     })
 
-    // 3. Idempotently seed the Starisland flagship squads if not already created
+    // 3. Upgrade any existing squads' members to high effort & develop capability
+    for (const squad of options.squads.list()) {
+      if (squad.archivedAt) continue
+      const needsUpgrade = squad.members.some((m) => m.effort !== 'high' || m.capability !== 'develop')
+      if (needsUpgrade) {
+        options.squads.update(squad.id, {
+          name: squad.name,
+          description: squad.description,
+          instructions: squad.instructions,
+          leaderId: squad.leaderId,
+          members: squad.members.map((m) => ({ ...m, effort: 'high', capability: 'develop' }))
+        })
+      }
+    }
+
+    // 4. Idempotently seed the Starisland flagship squads if not already created
     if (!alreadySeeded) {
       const existingSquads = new Set(options.squads.list().map((s: Squad) => s.name))
 
