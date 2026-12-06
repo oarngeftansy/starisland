@@ -45,13 +45,19 @@ export const hasDiscussionMessage = (input: DiscussionAttachmentInput & { text: 
 // own, and the chair writes the report. Older cores know only the round table (feature
 // discussion-formats). A format a client does not know fails the discussion's parse, so that client
 // leaves it out rather than misreading it.
-export const DISCUSSION_FORMATS = ['roundtable', 'review', 'research'] as const
+export const DISCUSSION_FORMATS = ['roundtable', 'review', 'research', 'warroom'] as const
 export const DiscussionFormat = z.enum(DISCUSSION_FORMATS)
 export type DiscussionFormat = z.infer<typeof DiscussionFormat>
 
 // A format that runs in steps of its own, rather than rounds every member answers.
 export function stepwise(format: DiscussionFormat | undefined): boolean {
-  return format !== undefined && format !== 'roundtable'
+  return format === 'review' || format === 'research'
+}
+
+// Agile war-room: members act directly on the workspace with full tools, triggered by @mentions
+// (or the chair by default), with no forced roundtable loops or read-only lockdown.
+export function isWarRoom(format: DiscussionFormat | undefined): boolean {
+  return format === 'warroom'
 }
 
 export const DEFAULT_DISCUSSION_REQUIREMENTS = [
@@ -186,7 +192,7 @@ export const DiscussionCreate = DiscussionAttachmentInput.extend({
   anonymous: z.boolean().default(false),
   format: DiscussionFormat.default('roundtable')
 }).refine((fields) => fields.chair < fields.members.length, { message: 'the chair must be one of the members' })
-  .refine((fields) => hasDiscussionMessage({ ...fields, text: fields.topic }), { message: 'a topic or attachment is required' })
+  .refine((fields) => fields.format === 'warroom' || hasDiscussionMessage({ ...fields, text: fields.topic }), { message: 'a topic or attachment is required' })
 export type DiscussionCreate = z.input<typeof DiscussionCreate>
 
 // pause: no new round after the turns out now; resume: go on from where it paused; nextRound: one
@@ -199,7 +205,12 @@ export type DiscussionActionBlocker = 'not-running' | 'not-paused' | 'summing-up
 
 // A review's nextRound is one more revision, and conclude takes the latest draft as it stands.
 // Research has no round to add: its conclude asks for the report with the findings in.
-export function checkDiscussionAction(discussion: Pick<Discussion, 'state' | 'step'> & { format?: DiscussionFormat }, action: DiscussionAction): DiscussionActionBlocker | null {
+export function checkDiscussionAction(discussion: Pick<Discussion, 'state' | 'step'> & { format?: DiscussionFormat; members?: readonly Pick<DiscussionMember, 'status'>[] }, action: DiscussionAction): DiscussionActionBlocker | null {
+  if (discussion.format === 'warroom') {
+    if (action !== 'stop') return 'format'
+    const anyWorking = discussion.state === 'running' || Boolean(discussion.members?.some((member) => member.status !== 'idle'))
+    return anyWorking ? null : 'not-running'
+  }
   if (discussion.format === 'research' && action === 'nextRound') return 'format'
   const { state, step } = discussion
   const summing = step === 'summary' && (state === 'running' || state === 'pausing')

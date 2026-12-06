@@ -445,11 +445,10 @@ function scopedPreview(withCore: WithCore, attachments: Pick<AttachmentStore, 'p
   })
 }
 
-// A group chat member only talks: like a read-only workspace it gets no tool that acts, and no to-dos,
-// since its findings go to the group's summary, not onto a list of the user's.
+// A read-only conversation gets no tool that acts; war-room group members are writable (workspaceReadOnly: false) and get full tools.
 export function conversationToolLimits(conversation: Pick<Conversation, 'workspaceReadOnly' | 'discussionId' | 'parentConversationId'>): { readOnly: boolean; todos: boolean } {
-  const member = Boolean(conversation.discussionId)
-  return { readOnly: Boolean(conversation.workspaceReadOnly) || member, todos: !member && !conversation.parentConversationId }
+  const readOnly = Boolean(conversation.workspaceReadOnly)
+  return { readOnly, todos: !readOnly && !conversation.parentConversationId }
 }
 
 // A server started for a conversation has the browser tools, acting for that conversation alone;

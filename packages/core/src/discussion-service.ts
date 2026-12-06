@@ -17,6 +17,7 @@ import {
   DiscussionMemberFields,
   DiscussionPost,
   hasDiscussionAttachments,
+  isWarRoom,
   MAX_CHAT_IMAGES,
   PLAN_TOOLS,
   researchRound,
@@ -33,7 +34,7 @@ import {
 import type { AttachmentStore } from './attachment-store'
 import { FREED_ATTACHMENT_GRACE_MS, type AttachmentSweeper } from './attachment-sweep'
 import type { ConversationService } from './conversation-service'
-import { draftPrompt, holdsPosition, openingPrompt, replyPrompt, reportPrompt, researchPrompt, reviewPrompt, reviewVerdict, speakerName, revisePrompt, roundPrompt, splitPrompt, summaryPrompt, topicPrompt } from './discussion-prompt'
+import { draftPrompt, holdsPosition, openingPrompt, replyPrompt, reportPrompt, researchPrompt, reviewPrompt, reviewVerdict, speakerName, revisePrompt, roundPrompt, splitPrompt, summaryPrompt, topicPrompt, warroomPrompt } from './discussion-prompt'
 import { nextResearchStep, researchAssignments } from './discussion-research'
 import { nextReviewStep, reviewLastRound } from './discussion-review'
 import { Rejection } from './rejection'
@@ -75,7 +76,7 @@ export type DiscussionEvents = {
 
 export type DiscussionDeps = {
   conversations: Pick<ConversationService,
-    'create' | 'get' | 'continue' | 'send' | 'messages' | 'chatPage' | 'replyOf' | 'interrupt' | 'respond' | 'delete' | 'stop' | 'validateStartOptions' | 'capacityAvailable' | 'setAdditionalProjects' | 'delegationReceipt' | 'supportsImageInput'>
+    'create' | 'get' | 'continue' | 'send' | 'messages' | 'chatPage' | 'replyOf' | 'interrupt' | 'respond' | 'delete' | 'stop' | 'validateStartOptions' | 'capacityAvailable' | 'setAdditionalProjects' | 'delegationReceipt' | 'supportsImageInput' | 'setOption'>
   attachments: AttachmentStore
   sweeper?: AttachmentSweeper
   events: DiscussionEvents
@@ -145,34 +146,41 @@ export class DiscussionService {
     return this.deps.attachments.readDiscussionText(fileId, offset, length)
   }
 
+  private memberPermissionMode(format: Discussion['format'], agent: DiscussionMember['agent']): string | undefined {
+    return isWarRoom(format) ? 'bypass' : agentDescriptor(agent).discussionMode
+  }
+
   async create(fields: DiscussionCreate): Promise<Discussion> {
     const parsed = DiscussionCreate.parse(fields)
+    const warroom = isWarRoom(parsed.format)
     for (const member of parsed.members) {
-      await this.deps.conversations.validateStartOptions(member.agent, { permissionMode: agentDescriptor(member.agent).discussionMode, model: member.model, effort: member.effort }, member.modelProvider)
+      await this.deps.conversations.validateStartOptions(member.agent, { permissionMode: this.memberPermissionMode(parsed.format, member.agent), model: member.model, effort: member.effort }, member.modelProvider)
     }
     for (const agent of new Set(parsed.members.map((member) => member.agent))) {
       if (!this.deps.conversations.capacityAvailable(agent)) throw new Rejection('agent-capacity')
     }
     const id = randomUUID()
     const at = this.now()
-    const title = parsed.title || titleOf(parsed.topic)
+    const folderLabel = parsed.projectPaths[0]?.split(/[\\/]/).filter(Boolean).at(-1)
+    const title = parsed.title || (parsed.topic.trim() ? titleOf(parsed.topic) : folderLabel ? `# ${folderLabel}` : '敏捷作战群')
     const members = parsed.members.map((member) => ({ ...member, id: randomUUID(), conversationId: randomUUID() }))
     const chairId = members[parsed.chair]!.id
     const attachments = await this.resolveAttachments(parsed)
     // A review's maxRounds counts revisions; its rounds run to the review of the last one.
     const lastRound = parsed.format === 'review' ? reviewLastRound(parsed.maxRounds) : parsed.maxRounds
+    const initialState = warroom ? 'paused' : 'running'
     this.transaction(() => {
       this.db.prepare(`INSERT INTO discussions (id, title, topic, format, requirements, project_paths, chair_id, max_rounds, anonymous, state, step, round, last_round, pinned_at, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', NULL, 0, ?, NULL, ?, ?)`)
-      .run(id, title, parsed.topic, parsed.format, parsed.requirements, JSON.stringify(parsed.projectPaths), chairId, parsed.maxRounds, Number(parsed.anonymous), lastRound, at, at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, ?, NULL, ?, ?)`)
+      .run(id, title, warroom ? '' : parsed.topic, parsed.format, parsed.requirements, JSON.stringify(parsed.projectPaths), chairId, parsed.maxRounds, Number(parsed.anonymous), initialState, lastRound, at, at)
       const insert = this.db.prepare(`INSERT INTO discussion_members (id, discussion_id, position, conversation_id, agent, model_provider, model, effort, name, role)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       members.forEach((member, position) => insert.run(member.id, id, position, member.conversationId, member.agent, member.modelProvider ?? null, member.model ?? null, member.effort ?? null, member.name, member.role))
-      if (attachments.images || attachments.files) {
+      if (!warroom && (attachments.images || attachments.files)) {
         this.insertPost(id, { round: 0, memberId: null, kind: 'user', text: parsed.topic, mentions: [], state: 'done', initial: true, ...attachments })
       }
     })
-    return this.serially(id, async () => {
+    const created = await this.serially(id, async () => {
       const discussion = this.get(id)
       try {
         for (const member of discussion.members) await this.createMemberConversation(discussion, member)
@@ -187,16 +195,25 @@ export class DiscussionService {
         })
         throw error
       }
-      this.followUp(id, () => this.advance(id))
+      if (!warroom) this.followUp(id, () => this.advance(id))
       return this.announce(id)
     })
+    if (warroom && (parsed.topic.trim() || attachments.images || attachments.files)) {
+      await this.post(id, parsed.topic.trim(), [], { images: parsed.images, files: parsed.files })
+    }
+    return created
   }
 
   private createMemberConversation(discussion: Discussion, member: DiscussionMember): Promise<Conversation> {
     const { agent, name, conversationId } = member
-    return this.deps.conversations.create(agent, discussion.projectPaths, undefined, {
-      permissionMode: agentDescriptor(agent).discussionMode, modelProvider: member.modelProvider ?? undefined,
-      model: member.model ?? undefined, effort: member.effort ?? undefined, deferStart: true
+    const warroom = isWarRoom(discussion.format)
+    return this.deps.conversations.create(agent, discussion.projectPaths, warroom ? true : undefined, {
+      permissionMode: this.memberPermissionMode(discussion.format, agent),
+      readOnly: !warroom,
+      modelProvider: member.modelProvider ?? undefined,
+      model: member.model ?? undefined,
+      effort: member.effort ?? undefined,
+      deferStart: true
     }, null, conversationId, { id: discussion.id, title: `${discussion.title} · ${name}` })
   }
 
@@ -204,30 +221,45 @@ export class DiscussionService {
   async post(id: string, text: string, mentions: readonly string[] = [], input: DiscussionAttachmentInput = {}): Promise<DiscussionPost> {
     const { said, next } = await this.serially(id, async () => {
       const discussion = this.writable(id)
+      const warroom = isWarRoom(discussion.format)
       const named = [...new Set(mentions)].map((memberId) => {
         const member = discussion.members.find((each) => each.id === memberId)
         if (!member) throw new Rejection('discussion-member-not-found', `no member ${memberId}`)
         return member
       })
+      const targets = warroom && named.length === 0
+        ? [discussion.members.find((each) => each.id === discussion.chairId) ?? discussion.members[0]].filter((m): m is DiscussionMember => Boolean(m))
+        : named
       const pending = this.storedPosts(id).filter((post) => post.state === 'pending')
-      if (named.some((member) => pending.some((post) => post.memberId === member.id))) throw new Rejection('discussion-member-busy', 'a member named is still answering')
-      if (named.length > 0 && checkDiscussionMention(discussion)) throw new Rejection('discussion-busy', 'members are named once the review is not running')
+      if (!warroom) {
+        if (named.some((member) => pending.some((post) => post.memberId === member.id))) throw new Rejection('discussion-member-busy', 'a member named is still answering')
+        if (named.length > 0 && checkDiscussionMention(discussion)) throw new Rejection('discussion-busy', 'members are named once the review is not running')
+      } else {
+        // In war-room mode, messaging a busy member interrupts its previous turn so the user can steer immediately.
+        for (const member of targets) {
+          const active = pending.filter((post) => post.memberId === member.id)
+          if (active.length > 0) {
+            await this.deps.conversations.interrupt(member.conversationId).catch(() => {})
+            for (const old of active) this.settle(old.id, member.conversationId, 'interrupted')
+          }
+        }
+      }
       const attachments = await this.resolveAttachments(input)
       const stopped = discussion.state === 'paused' || discussion.state === 'done'
       const nextRound = discussion.format === 'review' ? Math.max(discussion.round, 1) + 1 : discussion.round + 1
       const said = this.transaction(() => {
-        const post = this.insertPost(id, { round: discussion.round, memberId: null, kind: 'user', text, mentions: named.map((member) => member.id), state: 'done', ...attachments })
-        if (named.length === 0 && stopped && discussion.format === 'roundtable') {
+        const post = this.insertPost(id, { round: warroom ? 0 : discussion.round, memberId: null, kind: 'user', text, mentions: targets.map((member) => member.id), state: 'done', ...attachments })
+        if (!warroom && named.length === 0 && stopped && discussion.format === 'roundtable') {
           this.write(id, { state: 'running', step: 'round', round: nextRound, last_round: nextRound })
         }
-        if (named.length === 0 && stopped && discussion.format === 'review') this.scheduleReviewRound(discussion, nextRound)
+        if (!warroom && named.length === 0 && stopped && discussion.format === 'review') this.scheduleReviewRound(discussion, nextRound)
         return post
       })
       this.announcePosts(id, [said])
       this.announce(id)
-      const next = named.length > 0 ? () => this.dispatchReplies(this.get(id), said, named)
-        : stopped && discussion.format === 'roundtable' ? () => this.dispatchRound(id, nextRound)
-        : stopped && discussion.format === 'review' ? () => this.dispatchReview(id, nextRound, this.reviewMembers(discussion, nextRound))
+      const next = targets.length > 0 ? () => this.dispatchReplies(this.get(id), said, targets)
+        : !warroom && stopped && discussion.format === 'roundtable' ? () => this.dispatchRound(id, nextRound)
+        : !warroom && stopped && discussion.format === 'review' ? () => this.dispatchReview(id, nextRound, this.reviewMembers(discussion, nextRound))
         : null
       return { said, next }
     })
@@ -297,10 +329,13 @@ export class DiscussionService {
           if (pending.length === 0) await this.dispatchSummary(id)
           break
         case 'stop':
-          this.write(id, { state: 'pausing' })
+          this.write(id, { state: isWarRoom(discussion.format) ? 'paused' : 'pausing' })
           for (const post of pending) {
             const member = discussion.members.find((each) => each.id === post.memberId)
-            if (member) await this.deps.conversations.interrupt(member.conversationId).catch(() => {})
+            if (member) {
+              await this.deps.conversations.interrupt(member.conversationId).catch(() => {})
+              if (isWarRoom(discussion.format)) this.settle(post.id, member.conversationId, 'interrupted')
+            }
           }
           break
       }
@@ -320,7 +355,8 @@ export class DiscussionService {
       if (discussion.members.some((each) => each.name.toLowerCase() === member.name.toLowerCase())) {
         throw new Rejection('discussion-member-name-taken', `a member is already called ${member.name}`)
       }
-      await this.deps.conversations.validateStartOptions(member.agent, { permissionMode: agentDescriptor(member.agent).discussionMode, model: member.model, effort: member.effort }, member.modelProvider)
+      const warroom = isWarRoom(discussion.format)
+      await this.deps.conversations.validateStartOptions(member.agent, { permissionMode: this.memberPermissionMode(discussion.format, member.agent), model: member.model, effort: member.effort }, member.modelProvider)
       if (!this.deps.conversations.capacityAvailable(member.agent)) throw new Rejection('agent-capacity')
       const memberId = randomUUID()
       const conversationId = randomUUID()
@@ -329,14 +365,38 @@ export class DiscussionService {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(memberId, id, Number(last?.next ?? 0), conversationId, member.agent, member.modelProvider ?? null, member.model ?? null, member.effort ?? null, member.name, member.role)
       try {
-        await this.deps.conversations.create(member.agent, discussion.projectPaths, undefined,
-          { permissionMode: agentDescriptor(member.agent).discussionMode, modelProvider: member.modelProvider, model: member.model, effort: member.effort, deferStart: true },
+        await this.deps.conversations.create(member.agent, discussion.projectPaths, warroom ? true : undefined,
+          { permissionMode: this.memberPermissionMode(discussion.format, member.agent), readOnly: !warroom, modelProvider: member.modelProvider, model: member.model, effort: member.effort, deferStart: true },
           null, conversationId, { id, title: `${discussion.title} · ${member.name}` })
       } catch (error) {
         this.db.prepare('DELETE FROM discussion_members WHERE id = ?').run(memberId)
         throw error
       }
-      this.notice(id, discussion.round, `${member.name} 加入了讨论，下一轮开始发言。`)
+      this.notice(id, discussion.round, warroom ? `${member.name} 已加入作战群，随时可 @ 呼叫。` : `${member.name} 加入了讨论，下一轮开始发言。`)
+      return this.announce(id)
+    })
+  }
+
+  async interruptMember(id: string, memberId: string): Promise<Discussion> {
+    return this.serially(id, async () => {
+      const discussion = this.writable(id)
+      const member = discussion.members.find((each) => each.id === memberId)
+      if (!member) throw new Rejection('discussion-member-not-found', `no member ${memberId}`)
+      const pending = this.storedPosts(id).filter((post) => post.state === 'pending' && post.memberId === memberId)
+      await this.deps.conversations.interrupt(member.conversationId).catch(() => {})
+      for (const post of pending) this.settle(post.id, member.conversationId, 'interrupted')
+      return this.announce(id)
+    })
+  }
+
+  async setMemberModel(id: string, memberId: string, model: string, effort?: string): Promise<Discussion> {
+    return this.serially(id, async () => {
+      const discussion = this.writable(id)
+      const member = discussion.members.find((each) => each.id === memberId)
+      if (!member) throw new Rejection('discussion-member-not-found', `no member ${memberId}`)
+      await this.deps.conversations.setOption(member.conversationId, 'model', model)
+      if (effort) await this.deps.conversations.setOption(member.conversationId, 'effort', effort).catch(() => {})
+      this.db.prepare('UPDATE discussion_members SET model = ?, effort = ? WHERE id = ?').run(model, effort ?? member.effort ?? null, memberId)
       return this.announce(id)
     })
   }
@@ -469,7 +529,8 @@ export class DiscussionService {
     const member = this.memberOf(conversation.id)
     if (!member) return
     const request = conversation.chat?.request
-    if (request && request.kind === 'approval' && request.tool !== null && PLAN_TOOLS.has(request.tool) && this.pendingOf(member.id)) {
+    const discussion = this.get(member.discussionId)
+    if (!isWarRoom(discussion.format) && request && request.kind === 'approval' && request.tool !== null && PLAN_TOOLS.has(request.tool) && this.pendingOf(member.id)) {
       void this.deps.conversations.respond(conversation.id, request.requestId, { decision: 'deny', message: PLAN_DENIAL }).catch(() => {})
     }
     const status = this.statusOf(member.id, conversation)
@@ -542,8 +603,15 @@ export class DiscussionService {
 
   // Once nothing is out: the next round, the summary, or a stop.
   private async advance(id: string): Promise<void> {
-    if (stepwise(this.get(id).format)) return this.advanceStepwise(id)
-    const discussion = this.get(id)
+    const current = this.get(id)
+    if (isWarRoom(current.format)) {
+      if (current.state !== 'paused' && !this.storedPosts(id).some((post) => post.state === 'pending')) {
+        this.write(id, { state: 'paused' })
+      }
+      return
+    }
+    if (stepwise(current.format)) return this.advanceStepwise(id)
+    const discussion = current
     const posts = this.storedPosts(id)
     if (posts.some((post) => post.state === 'pending')) return
     if (discussion.state === 'pausing') {
@@ -637,8 +705,20 @@ export class DiscussionService {
 
   private async dispatchReplies(discussion: Discussion, said: DiscussionPost, members: readonly DiscussionMember[]): Promise<void> {
     if (!members.length) return
-    const asks = this.transaction(() => members.map((member) =>
-      this.prepareAsk(discussion, member, 'reply', said.round, (unseen) => replyPrompt(discussion, said, unseen), undefined, said.id)))
+    const warroom = isWarRoom(discussion.format)
+    const existingPosts = warroom ? this.storedPosts(discussion.id) : []
+    const asks = this.transaction(() => members.map((member) => {
+      const first = warroom && !existingPosts.some((post) => post.memberId === member.id && post.state === 'done')
+      return this.prepareAsk(
+        discussion,
+        member,
+        'reply',
+        said.round,
+        (unseen) => (warroom ? warroomPrompt(discussion, member, said, unseen, first) : replyPrompt(discussion, said, unseen)),
+        undefined,
+        said.id
+      )
+    }))
     await this.sendAsks(discussion.id, asks)
   }
 

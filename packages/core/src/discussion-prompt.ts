@@ -309,3 +309,44 @@ export function reportPrompt(discussion: Discussion, unseen: readonly Discussion
     ...rules(discussion)
   ].join('\n')
 }
+
+// Agile war-room: members act directly on the workspace with full bypass tools, replying concisely
+// to the user's message with awareness of what other teammates just did or said.
+export function warroomPrompt(
+  discussion: Discussion,
+  member: DiscussionMember,
+  ask: DiscussionPost,
+  unseen: readonly DiscussionPost[],
+  first: boolean
+): string {
+  const others = unseen.filter((post) => post.id !== ask.id)
+  const teammates = discussion.members.filter((each) => each.id !== member.id)
+  const requirements = (discussion.requirements ?? '').trim()
+  const isChair = member.id === discussion.chairId
+  const intro = first ? [
+    '你正在 Starisland「敏捷作战群」里和制作人及其他专家实时协作。',
+    '这是一个**全权限实干工作群**（不是只读讨论）：你拥有当前项目目录的完整读写、命令执行、浏览器与预览权限，需要动手改代码、跑测试、生图或出预览时直接执行并验证，不要推脱或纸上谈兵。',
+    '',
+    '## 你的角色',
+    `名字：「${member.name}」${isChair ? '（群主理人）' : ''}` + (member.role ? `\n职责：${member.role}` : ''),
+    '',
+    '## 群内其他队友',
+    ...(teammates.length ? teammates.map((each) => describe(discussion, each)) : ['（无）']),
+    '',
+    '## 当前项目目录',
+    projectList(discussion),
+    ...(requirements ? ['', '## 频道协作约定', requirements] : []),
+    ''
+  ] : projectsNow(discussion)
+  return [
+    ...intro,
+    ...(others.length > 0 ? ['## 群里最新动态（上次以来其他人的发言与结果）', '', ...since(discussion, others), ''] : []),
+    '## 制作人发来的最新消息',
+    ask.text,
+    '',
+    '## 回复要求',
+    '- 直接按你的角色完成任务或回应问题；涉及改动时直接落盘并完成验证。',
+    '- 汇报精炼直给：先说结果和改动文件，再补关键验证或下一步；如需其他队友配合，可在文末用 `@队友名` 标明建议谁接手。',
+    '- 不要套用圆桌模板，不要写「立场：维持」。'
+  ].filter((line, index, lines) => line !== '' || lines[index - 1] !== '').join('\n')
+}

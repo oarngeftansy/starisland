@@ -1,7 +1,7 @@
 import { localized, t } from './i18n'
 import { create } from 'zustand'
-import { researchRound, reviewRound, type AgentKind, type Discussion, type DiscussionAction, type DiscussionAttachmentInput, type DiscussionCreate, type DiscussionFormat, type DiscussionMemberFields, type DiscussionMemberStatus, type DiscussionPost, type DiscussionState } from '@antumi/protocol'
-import { perform } from './core-store'
+import { isWarRoom, MAX_DISCUSSION_MEMBERS, researchRound, reviewRound, type AgentKind, type AgentProfile, type Discussion, type DiscussionAction, type DiscussionAttachmentInput, type DiscussionCreate, type DiscussionFormat, type DiscussionMemberFields, type DiscussionMemberStatus, type DiscussionPost, type DiscussionState } from '@antumi/protocol'
+import { perform, useCore } from './core-store'
 import { agentLabel } from './labels'
 
 // Each open group chat's posts, by discussion id: fetched when its page opens, kept up by
@@ -52,6 +52,62 @@ export function removeDiscussionMember(id: string, memberId: string): Promise<Di
   return perform((rpc) => rpc.call('discussions.removeMember', { id, memberId }))
 }
 
+export function interruptDiscussionMember(id: string, memberId: string): Promise<Discussion | null> {
+  return perform((rpc) => rpc.call('discussions.interruptMember', { id, memberId }))
+}
+
+export function setDiscussionMemberModel(id: string, memberId: string, model: string, effort?: string): Promise<Discussion | null> {
+  return perform((rpc) => rpc.call('discussions.setMemberModel', { id, memberId, model, ...(effort ? { effort } : {}) }))
+}
+
+// Build default war-room roster from active saved agent profiles (e.g. Carbon / Astra / Prism / Neon / Atlas).
+export function defaultWarRoomMembers(profiles: readonly AgentProfile[], installed: readonly AgentKind[]): { members: DiscussionMemberFields[]; chair: number } {
+  const active = profiles.filter((profile) => !profile.archivedAt && (installed.length === 0 || installed.includes(profile.agent)))
+  const seen = new Set<string>()
+  const picked: DiscussionMemberFields[] = []
+  for (const profile of active) {
+    const cleanName = profile.name.replace(/^.*?·\s*/, '').trim() || profile.name.trim()
+    const name = seen.has(cleanName.toLowerCase()) ? profile.name.trim() : cleanName
+    if (seen.has(name.toLowerCase())) continue
+    seen.add(name.toLowerCase())
+    picked.push({
+      agent: profile.agent,
+      ...(profile.modelProvider ? { modelProvider: profile.modelProvider } : {}),
+      ...(profile.model ? { model: profile.model } : {}),
+      ...(profile.effort ? { effort: profile.effort } : {}),
+      name,
+      role: (profile.description || profile.instructions || '').slice(0, 600)
+    })
+    if (picked.length >= MAX_DISCUSSION_MEMBERS) break
+  }
+  if (picked.length < 2) {
+    const first = installed[0] ?? 'antigravity'
+    const second = installed.find((agent) => agent !== first) ?? first
+    if (picked.length === 0) picked.push({ agent: first, name: 'Carbon', role: '主理人与方案统筹，负责拆解需求与把控整体节奏' })
+    if (picked.length < 2) picked.push({ agent: second, name: 'Astra', role: '全栈工程执行，负责写代码、调试与验证落地' })
+  }
+  const chairIdx = picked.findIndex((member) => /carbon|主理|统筹/i.test(member.name) || /统筹|主理/.test(member.role ?? ''))
+  return { members: picked, chair: chairIdx >= 0 ? chairIdx : 0 }
+}
+
+// One-click war-room creation bound to a local folder, zero form friction.
+export async function quickCreateWarRoom(projectPath: string, installed: readonly AgentKind[]): Promise<Discussion | null> {
+  const profiles = Object.values(useCore.getState().agentProfiles)
+  const { members, chair } = defaultWarRoomMembers(profiles, installed)
+  const folderName = projectPath.split(/[\\/]/).filter(Boolean).at(-1) ?? '项目'
+  return createDiscussion({
+    title: `# ${folderName}`,
+    topic: '',
+    format: 'warroom',
+    requirements: '',
+    projectPaths: projectPath ? [projectPath] : [],
+    members,
+    chair,
+    maxRounds: 1,
+    anonymous: false
+  })
+}
+
 export function setDiscussionProjects(id: string, projectPaths: readonly string[]): Promise<Discussion | null> {
   return perform((rpc) => rpc.call('discussions.setProjects', { id, projectPaths: [...projectPaths] }))
 }
@@ -99,7 +155,13 @@ export const MEMBER_STATUS_LABEL: Record<DiscussionMemberStatus, string> = local
 
 // Where the discussion stands, in a few words for its header and its row.
 // Rounds count from the topic now discussed.
-export function discussionProgress(discussion: Pick<Discussion, 'state' | 'step' | 'round' | 'lastRound' | 'topicStart'> & { format?: DiscussionFormat }): string {
+export function discussionProgress(discussion: Pick<Discussion, 'state' | 'step' | 'round' | 'lastRound' | 'topicStart'> & { format?: DiscussionFormat; members?: readonly Pick<Discussion['members'][number], 'name' | 'status'>[] }): string {
+  if (isWarRoom(discussion.format)) {
+    const working = (discussion.members ?? []).filter((member) => member.status !== 'idle')
+    if (working.length === 1) return `${working[0]!.name} 正在执行…`
+    if (working.length > 1) return `${working.length} 位成员正在并行执行…`
+    return '敏捷作战群 · 全员待命'
+  }
   if (discussion.format === 'review') return reviewProgress(discussion)
   if (discussion.format === 'research') return researchProgress(discussion)
   if (discussion.state === 'done') return DISCUSSION_STATE_LABEL.done

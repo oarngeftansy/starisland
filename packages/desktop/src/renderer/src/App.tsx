@@ -1,7 +1,11 @@
 import { AgentsView } from './components/AgentProfiles'
 import { t, useLocale } from './i18n'
-import { useEffect } from 'react'
-import { conversationDraftKey, selectTask, setSettingsOpen, useCore, useSplitPanes } from './core-store'
+import { useEffect, useState } from 'react'
+import { conversationDraftKey, openDiscussionDraft, selectDiscussion, selectTask, setSettingsOpen, useCore, useSplitPanes } from './core-store'
+import { loadDiscussionPosts, quickCreateWarRoom } from './discussions'
+import { useInstalledAgents } from './installed-agents'
+import { canPickFolder, pickFolder } from './desktop-bridge'
+import { ChevronDownIcon, GroupChatIcon } from './components/icons'
 import { NewTaskDialog } from './components/NewTaskDialog'
 import { SettingsPage } from './components/SettingsPage'
 import { SourceInboxView } from './components/SourceInboxView'
@@ -105,7 +109,29 @@ export function App() {
   const filesMaximized = useCore((s) => s.filesMaximized)
   const search = useCore((s) => s.search)
   const utilityPanelOrder = useCore((s) => s.utilityPanelOrder)
-  const menuCollapsed = usePreferences((s) => s.sidebarMenuCollapsed)
+  const menuCollapsed = usePreferences((p) => p.sidebarMenuCollapsed)
+  const installedAgents = useInstalledAgents()
+  const [toolsExpanded, setToolsExpanded] = useState(false)
+  const [creatingWarRoom, setCreatingWarRoom] = useState(false)
+  const launchQuickWarRoom = async () => {
+    if (creatingWarRoom) return
+    if (!canPickFolder()) {
+      openDiscussionDraft()
+      return
+    }
+    const folder = await pickFolder()
+    if (!folder) return
+    setCreatingWarRoom(true)
+    try {
+      const created = await quickCreateWarRoom(folder, installedAgents)
+      if (created) {
+        void loadDiscussionPosts(created.id)
+        selectDiscussion(created.id)
+      }
+    } finally {
+      setCreatingWarRoom(false)
+    }
+  }
   const maximizedUtility = browserPanelOpen && browserMaximized
     ? 'browser'
     : terminalPanelOpen && terminalMaximized
@@ -159,17 +185,54 @@ export function App() {
         ) : (
           <>
             <Sidebar>
-              {!menuCollapsed && <>
-                <OverviewEntry />
-                <InboxEntry />
-                <RoutinesEntry />
-                <PluginPageEntries />
-                <SquadsEntry />
-              </>}
+              {!menuCollapsed && (
+                <div className="warroom-sidebar-hero">
+                  <button
+                    type="button"
+                    className="warroom-quick-launch"
+                    disabled={creatingWarRoom}
+                    data-tooltip="选一个本地文件夹，1 秒拉满五部全员开启全权限敏捷作战群"
+                    onClick={() => void launchQuickWarRoom()}
+                  >
+                    <GroupChatIcon />
+                    <span>{creatingWarRoom ? '正在开群…' : '⚡ 新建项目作战群'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="warroom-quick-custom"
+                    data-tooltip="自定义群成员、模型或切换为圆桌/评审/调研模式"
+                    onClick={() => openDiscussionDraft()}
+                  >
+                    自定义
+                  </button>
+                </div>
+              )}
               <EnvironmentNotice />
               <BackendLocationNotice />
-              {!menuCollapsed && <SidebarTasks />}
               <ConversationList />
+              {!menuCollapsed && (
+                <section className="sidebar-tools-drawer" data-open={toolsExpanded || undefined} aria-label="高级工程工具">
+                  <button
+                    type="button"
+                    className="sidebar-tools-toggle"
+                    aria-expanded={toolsExpanded}
+                    onClick={() => setToolsExpanded((open) => !open)}
+                  >
+                    <ChevronDownIcon />
+                    <span>高级工程工具（看板 / 智能体 / 定时）</span>
+                  </button>
+                  {toolsExpanded && (
+                    <div className="sidebar-tools-body">
+                      <OverviewEntry />
+                      <InboxEntry />
+                      <RoutinesEntry />
+                      <PluginPageEntries />
+                      <SquadsEntry />
+                      <SidebarTasks />
+                    </div>
+                  )}
+                </section>
+              )}
             </Sidebar>
             {overviewOpen ? (
               guideOpen ? <GuideView /> : <OverviewView />

@@ -2,16 +2,20 @@ import { useShortcutHint } from '../keyboard-shortcuts'
 import { localized, t, tr } from '../i18n'
 import { useChatTypeface } from '../chat-typeface'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { checkDiscussionAction, checkDiscussionMention, checkEditDiscussionProjects, checkNewDiscussionTopic, checkRemoveDiscussionMember, currentTopic, MAX_DETAILS_LENGTH, memberLetter, researchRound, researchSteps, reviewRound, reviewSteps, stepwise, type ReviewStep, type Discussion, type DiscussionAction, type DiscussionMember, type DiscussionPost } from '@antumi/protocol'
-import { openDiscussionDraft, openDiscussionDraftWith, openOverview, perform, selectDiscussion, selectTask, useCore, useDiscussionFormatsSupported, useDiscussionMembersSupported, useDiscussionProjectsSupported, useDiscussionTopicsSupported } from '../core-store'
-import { archiveDiscussion, controlDiscussion, discussionProgress, EVERYONE, loadDiscussionPosts, newDiscussionTopic, removeDiscussionMember, setDiscussionProjects, MEMBER_STATUS_LABEL, mentionedMembers, postToDiscussion, renameDiscussion, useDiscussionPosts } from '../discussions'
+import { checkDiscussionAction, checkDiscussionMention, checkEditDiscussionProjects, checkNewDiscussionTopic, checkRemoveDiscussionMember, currentTopic, isWarRoom, MAX_DETAILS_LENGTH, memberLetter, researchRound, researchSteps, reviewRound, reviewSteps, stepwise, type ReviewStep, type Discussion, type DiscussionAction, type DiscussionMember, type DiscussionPost } from '@antumi/protocol'
+import { openDiscussionDraft, openDiscussionDraftWith, openOverview, perform, selectDiscussion, selectTask, setGitLocation, toggleBrowserPanel, toggleFilesPanel, toggleGitPanel, toggleTerminalPanel, useCore, useDiscussionFormatsSupported, useDiscussionMembersSupported, useDiscussionProjectsSupported, useDiscussionTopicsSupported } from '../core-store'
+import { archiveDiscussion, controlDiscussion, discussionProgress, EVERYONE, interruptDiscussionMember, loadDiscussionPosts, newDiscussionTopic, removeDiscussionMember, setDiscussionMemberModel, setDiscussionProjects, MEMBER_STATUS_LABEL, mentionedMembers, postToDiscussion, renameDiscussion, useDiscussionPosts } from '../discussions'
+import { resolveModel, useAgentCatalog } from '../agent-models'
+import { providerFor } from '../model-provider-choice'
 import { agentLabel, messageTime, reasonText } from '../labels'
 import { setPreference, usePreferences } from '../preferences'
 import { ChatMarkdown } from './ChatMarkdown'
 import { sendsMessage } from './ChatComposer'
+import { ChatModelPicker, modelMeta } from './ChatPicker'
+import { effortLabel } from './ChatOptionsBar'
 import { DiscussionDot } from './DiscussionActions'
 import { DiscussionRequests, openMember } from './AgentRequests'
-import { AgentIcon, CloseIcon, EnterIcon, PlayIcon, StopIcon } from './icons'
+import { AgentIcon, CloseIcon, EnterIcon, FilesIcon, GitIcon, GlobeIcon, PlayIcon, StopIcon, TerminalIcon } from './icons'
 import { ProjectPicker, projectNames } from './ProjectPicker'
 import { Spinner } from './Spinner'
 import { TitleEditor } from './TitleEditor'
@@ -98,35 +102,76 @@ async function leave(discussion: Discussion, member: DiscussionMember): Promise<
   if (await askConfirm({ message: t('DiscussionView.removeFromTheDiscussionTheirPostsWillBe', { value1: member.name }), confirm: t('ConfirmDialog.removeMember') })) await removeDiscussionMember(discussion.id, member.id)
 }
 
-function MemberChip({ member, chair, seat, onMention, leaveBlocker, onLeave }: {
+function MemberModelButton({ discussionId, member, disabled }: { discussionId: string; member: DiscussionMember; disabled: boolean }) {
+  const providers = useCore((state) => state.modelProviders)
+  const provider = providerFor(providers, member.modelProvider ?? undefined, member.agent)
+  const catalog = useAgentCatalog(member.agent, true, provider, member.modelProvider ?? undefined)
+  if (!catalog || catalog.models.length === 0) {
+    return member.model ? <span className="warroom-member-model muted">{member.model}</span> : null
+  }
+  const { model, effort } = resolveModel(catalog, { model: member.model ?? undefined, effort: member.effort ?? undefined })
+  return (
+    <span className="warroom-member-model-picker" onClick={(event) => event.stopPropagation()}>
+      <ChatModelPicker
+        align="start"
+        models={catalog.models.map((each) => ({ value: each.id, label: each.label, description: each.description, suffix: modelMeta(each), efforts: each.efforts.map((one) => ({ value: one, label: effortLabel(one) })) }))}
+        model={model?.id ?? null}
+        effort={effort ?? null}
+        disabled={disabled}
+        onModel={(value) => { void setDiscussionMemberModel(discussionId, member.id, value) }}
+        onEffort={(value) => { if (model?.id) void setDiscussionMemberModel(discussionId, member.id, model.id, value) }}
+      />
+    </span>
+  )
+}
+
+function MemberChip({ discussionId, member, chair, warroom, seat, onMention, onInterrupt, leaveBlocker, onLeave }: {
+  discussionId: string
   member: DiscussionMember
   chair: boolean
+  warroom: boolean
   // What a review calls it, author or reviewer, where the chair label would be.
   seat: string | null
   // Null where nothing can be said to it: the group is archived.
   onMention: (() => void) | null
+  onInterrupt: (() => void) | null
   // Why it cannot leave now; leaving is offered only where the core takes it.
   leaveBlocker: string | null
   onLeave: (() => void) | null
 }) {
-  const status = MEMBER_STATUS_LABEL[member.status]
+  const status = warroom
+    ? (member.status === 'working' ? '执行中' : member.status === 'awaiting' ? '待确认' : '待命')
+    : MEMBER_STATUS_LABEL[member.status]
   return (
-    <li className="discussion-member" data-status={member.status}>
+    <li className="discussion-member" data-status={member.status} data-warroom={warroom || undefined}>
       <button
         type="button"
         className="discussion-member-open"
-        data-tooltip={t('DiscussionView.clickToViewToolCallsAndApprovalRequests', { value1: member.role ? t('DiscussionView.position', { value1: member.role }) : '' })}
-        onClick={() => void openMember(member)}
+        data-tooltip={warroom ? `点击 @${member.name}，右键或点右侧图标查看详细工具流` : t('DiscussionView.clickToViewToolCallsAndApprovalRequests', { value1: member.role ? t('DiscussionView.position', { value1: member.role }) : '' })}
+        onClick={() => { if (warroom && onMention) onMention(); else void openMember(member) }}
       >
         <span className="discussion-member-mark"><AgentIcon agent={member.agent} /></span>
         <span className="discussion-member-name">{member.name}</span>
-        {seat ? <span className="discussion-member-chair" data-seat={chair ? 'lead' : undefined}>{seat}</span> : chair && <span className="discussion-member-chair">{t('DiscussionView.chair')}</span>}
+        {warroom
+          ? (chair && <span className="discussion-member-chair" data-seat="lead">主理</span>)
+          : (seat ? <span className="discussion-member-chair" data-seat={chair ? 'lead' : undefined}>{seat}</span> : chair && <span className="discussion-member-chair">{t('DiscussionView.chair')}</span>)}
         <span className="discussion-member-status">
           {member.status === 'working' && <Spinner />}
           {status}
         </span>
       </button>
-      {onMention && <button type="button" className="icon-button discussion-member-mention" aria-label={`@${member.name}`} data-tooltip={t('DiscussionView.askOnlyThem')} onClick={onMention}>@</button>}
+      {warroom && <MemberModelButton discussionId={discussionId} member={member} disabled={member.status !== 'idle'} />}
+      {warroom && (
+        <button type="button" className="icon-button discussion-member-mention" aria-label={`查看 ${member.name} 执行明细`} data-tooltip="查看底层工具调用与思考过程" onClick={() => void openMember(member)}>
+          过程
+        </button>
+      )}
+      {warroom && member.status !== 'idle' && onInterrupt && (
+        <button type="button" className="icon-button warroom-member-stop" aria-label={`停止 ${member.name}`} data-tooltip={`立即停止 ${member.name}`} onClick={onInterrupt}>
+          <StopIcon />
+        </button>
+      )}
+      {!warroom && onMention && <button type="button" className="icon-button discussion-member-mention" aria-label={`@${member.name}`} data-tooltip={t('DiscussionView.askOnlyThem')} onClick={onMention}>@</button>}
       {onLeave && (
         <button
           type="button"
@@ -470,9 +515,44 @@ function Rounds({ discussion, posts }: { discussion: Discussion; posts: readonly
   )
 }
 
+// Continuous Slack/Grok-style feed for agile war-room channels: no round separators or roundtable boilerplate.
+function WarRoomFeed({ discussion, posts, onQuickMention }: { discussion: Discussion; posts: readonly DiscussionPost[]; onQuickMention: (member: DiscussionMember) => void }) {
+  const chair = discussion.members.find((member) => member.id === discussion.chairId) ?? discussion.members[0]
+  if (posts.length === 0) {
+    return (
+      <div className="warroom-empty">
+        <div className="warroom-empty-badge">⚡ 敏捷作战群 · 全权限直连工作区</div>
+        <h3>{discussion.title}</h3>
+        <p className="muted">
+          直接发消息由主理人 <b>{chair?.name ?? 'Carbon'}</b> 接手统筹；输入或点击下方 <code>@成员</code> 可同时点名多位专家直接改代码、出界面、跑验收，随时插话纠偏。
+        </p>
+        <div className="warroom-empty-chips">
+          {discussion.members.map((member) => (
+            <button key={member.id} type="button" className="button ghost" onClick={() => onQuickMention(member)}>
+              <AgentIcon agent={member.agent} /> @{member.name}
+            </button>
+          ))}
+        </div>
+      </div>
+    )
+  }
+  const topic = { text: discussion.title, rounds: 1 }
+  return (
+    <div className="warroom-feed">
+      {posts.map((post) => (
+        <Post key={post.id} post={post} discussion={discussion} topic={topic} question={post.kind === 'reply' ? askedOf(posts, post) : undefined} />
+      ))}
+    </div>
+  )
+}
+
 export function DiscussionView({ id }: { id: string }) {
   const sendLabel = useShortcutHint('send-message', t('ChatComposer.send'))
   const discussion = useCore((s) => s.discussions[id])
+  const filesOpen = useCore((s) => s.filesPanelOpen)
+  const gitOpen = useCore((s) => s.gitPanelOpen)
+  const browserOpen = useCore((s) => s.browserPanelOpen)
+  const terminalOpen = useCore((s) => s.terminalPanelOpen)
   const posts = useDiscussionPosts((all) => all[id])
   const width = usePreferences((s) => s.chatWidth)
   const typeface = useChatTypeface()
@@ -506,14 +586,16 @@ export function DiscussionView({ id }: { id: string }) {
   }, [posts, find.open])
 
   if (!discussion) return null
-  const mentions = asTopic ? [] : mentionedMembers(text, discussion.members)
-  const busyNamed = discussion.members.filter((member) => mentions.includes(member.id) && member.status !== 'idle')
+  const warroom = isWarRoom(discussion.format)
+  const chair = discussion.members.find((member) => member.id === discussion.chairId) ?? discussion.members[0]
+  const mentions = asTopic || !discussion ? [] : mentionedMembers(text, discussion.members)
+  const busyNamed = warroom ? [] : discussion.members.filter((member) => mentions.includes(member.id) && member.status !== 'idle')
   const topicBlocked = checkNewDiscussionTopic(discussion) !== null
   const review = discussion.format === 'review'
   const research = discussion.format === 'research'
   const steps = stepwise(discussion.format)
   // In a review names wait until nothing is out, so no reviewer sees another's review.
-  const mentionBlocked = mentions.length > 0 && checkDiscussionMention(discussion) !== null
+  const mentionBlocked = !warroom && mentions.length > 0 && checkDiscussionMention(discussion) !== null
   const canSend = !archived && !busy && !attachments.waiting && (!attachments.hasAttachments || attachments.enabled)
     && (text.trim() !== '' || attachments.hasAttachments) && busyNamed.length === 0 && !mentionBlocked && !(asTopic && topicBlocked)
   const chairId = discussion.chairId
@@ -522,6 +604,11 @@ export function DiscussionView({ id }: { id: string }) {
     setBusy(true)
     await controlDiscussion(id, action)
     setBusy(false)
+  }
+  const openWarRoomGit = () => {
+    const primary = discussion.projectPaths[0]
+    if (primary) setGitLocation(primary, primary)
+    toggleGitPanel()
   }
   // The input empties as the words go, as a chat app's does; refused, they come back, unless
   // something new was typed meanwhile.
@@ -553,21 +640,29 @@ export function DiscussionView({ id }: { id: string }) {
             ? <TitleEditor title={discussion.title} label={t('DiscussionView.groupChatTitle')} onSave={(title) => void renameDiscussion(id, title)} onDone={() => setRenaming(false)} />
             : <button type="button" className="terminal-view-title conversation-title" title={t('ConversationView.clickToRename', { value1: discussion.title })} onClick={() => setRenaming(true)}>{discussion.title}</button>}
           <span className="muted">（{discussion.members.length}）</span>
-          {steps && <span className="discussion-format">{research ? t('discussionFormats.research') : t('discussionFormats.review')}</span>}
+          {warroom ? <span className="discussion-format warroom-badge">⚡ 作战群</span> : steps && <span className="discussion-format">{research ? t('discussionFormats.research') : t('discussionFormats.review')}</span>}
           <span className="muted">{discussionProgress(discussion)}</span>
           {!projectsEditable && discussion.projectPaths.length > 0 && <span className="muted" title={discussion.projectPaths.join('\n')}>{projectNames(discussion.projectPaths)}</span>}
           {discussion.anonymous && <span className="muted">{t('DiscussionView.anonymousPeerReview')}</span>}
           {archived && <span className="archived-tag">{t('ConversationList.archived')}</span>}
         </div>
         <div className="toolbar">
+          {warroom && (
+            <div className="warroom-dock-toggles" role="group" aria-label="右侧验货抽屉">
+              <button type="button" className="tool-button" data-active={filesOpen || undefined} data-tooltip="文件浏览与编辑" onClick={toggleFilesPanel}><FilesIcon /></button>
+              <button type="button" className="tool-button" data-active={gitOpen || undefined} data-tooltip="查看 Git Diff 改动" onClick={openWarRoomGit}><GitIcon /></button>
+              <button type="button" className="tool-button" data-active={browserOpen || undefined} data-tooltip="内置预览浏览器" onClick={toggleBrowserPanel}><GlobeIcon /></button>
+              <button type="button" className="tool-button" data-active={terminalOpen || undefined} data-tooltip="终端" onClick={toggleTerminalPanel}><TerminalIcon /></button>
+            </div>
+          )}
           {ACTIONS.filter(({ action }) => !archived && checkDiscussionAction(discussion, action) === null).map((each) => ({ ...each, ...(review ? REVIEW_ACTIONS[each.action] : research ? RESEARCH_ACTIONS[each.action] : {}) })).map(({ action, label, hint }) => (
             <button key={action} type="button" className="button discussion-action" data-tooltip={hint} disabled={busy} onClick={() => void act(action)}>
               {action === 'resume' && <PlayIcon />}
               {action === 'stop' && <StopIcon />}
-              {label}
+              {warroom && action === 'stop' ? '全部停止' : label}
             </button>
           ))}
-          <button type="button" className="button discussion-action" data-tooltip={t('DiscussionView.startAnotherGroupChatWithTheseMembersProjects')} onClick={() => openDiscussionDraft(discussion)}>{t('DiscussionView.newGroupWithSameMembers')}</button>
+          {!warroom && <button type="button" className="button discussion-action" data-tooltip={t('DiscussionView.startAnotherGroupChatWithTheseMembersProjects')} onClick={() => openDiscussionDraft(discussion)}>{t('DiscussionView.newGroupWithSameMembers')}</button>}
           <span className="toolbar-separator" aria-hidden="true" />
           <button type="button" className="tool-button" aria-label={t('BackdropPicker.close')} data-tooltip={t('BackdropPicker.close')} onClick={openOverview}><CloseIcon /></button>
         </div>
@@ -581,10 +676,13 @@ export function DiscussionView({ id }: { id: string }) {
               return (
                 <MemberChip
                   key={member.id}
+                  discussionId={id}
                   member={member}
                   chair={member.id === chairId}
+                  warroom={warroom}
                   seat={review ? (member.id === chairId ? t('DiscussionView.author') : t('DiscussionView.reviewer')) : research ? (member.id === chairId ? t('DiscussionView.chair') : t('DiscussionView.researcher')) : null}
                   onMention={archived ? null : () => mention(member)}
+                  onInterrupt={archived ? null : () => void interruptDiscussionMember(id, member.id)}
                   leaveBlocker={blocked === null || blocked === 'full' ? null : LEAVE_BLOCKER[blocked]}
                   onLeave={membersEditable ? () => void leave(discussion, member) : null}
                 />
@@ -612,12 +710,43 @@ export function DiscussionView({ id }: { id: string }) {
               pinned.current = !find.open && element.scrollHeight - element.scrollTop - element.clientHeight < 48
             }}
           >
-            <UserPost text={discussion.topic} markdown attachments={discussion.openingAttachments && { id, ...discussion.openingAttachments }} />
-            {posts ? review ? <ReviewRounds discussion={discussion} posts={posts} /> : research ? <ResearchRounds discussion={discussion} posts={posts} /> : <Rounds discussion={discussion} posts={posts} /> : <p className="muted">{tr('DiscussionView.loadingPosts', { value1: <Spinner /> })}</p>}
+            {!warroom && <UserPost text={discussion.topic} markdown attachments={discussion.openingAttachments && { id, ...discussion.openingAttachments }} />}
+            {posts
+              ? warroom ? <WarRoomFeed discussion={discussion} posts={posts} onQuickMention={mention} />
+              : review ? <ReviewRounds discussion={discussion} posts={posts} />
+              : research ? <ResearchRounds discussion={discussion} posts={posts} />
+              : <Rounds discussion={discussion} posts={posts} />
+              : <p className="muted">{tr('DiscussionView.loadingPosts', { value1: <Spinner /> })}</p>}
           </div>
           <div className="chat-dock">
             {!archived && <DiscussionRequests discussion={discussion} />}
             {archived && <ArchivedBar what={t('DiscussionView.groupChat_910')} onRestore={() => archiveDiscussion(id, false)} />}
+            {warroom && !archived && (
+              <div className="warroom-mention-bar" aria-label="快捷点名">
+                <span className="warroom-mention-hint muted">快捷 @：</span>
+                {discussion.members.map((member) => (
+                  <button
+                    key={member.id}
+                    type="button"
+                    className="warroom-mention-pill"
+                    data-working={member.status !== 'idle' || undefined}
+                    onClick={() => mention(member)}
+                  >
+                    @{member.name}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="warroom-mention-pill"
+                  onClick={() => {
+                    setText((current) => (current.includes(`@${EVERYONE}`) ? current : `@${EVERYONE} ${current}`))
+                    input.current?.focus()
+                  }}
+                >
+                  @{EVERYONE}
+                </button>
+              </div>
+            )}
             <div className="chat-input-card" data-working={busy || undefined} hidden={archived} {...attachments.handlers}>
               {mentionMenu.menu}
               {attachments.preview}
@@ -627,7 +756,9 @@ export function DiscussionView({ id }: { id: string }) {
                 rows={2}
                 value={text}
                 aria-label={t('DiscussionView.posts')}
-                placeholder={review
+                placeholder={warroom
+                  ? `直接说话默认由 ${chair?.name ?? 'Carbon'} 接单；输入 @ 可点名并发干活，正在干活时发消息可随时插话纠偏…`
+                  : review
                   ? discussion.state === 'done' || discussion.state === 'paused' ? t('DiscussionView.reviewComposerStopped') : t('DiscussionView.reviewComposerRunning')
                   : research
                   ? discussion.state === 'done' || discussion.state === 'paused' ? t('DiscussionView.researchComposerStopped') : t('DiscussionView.researchComposerRunning')
@@ -650,7 +781,7 @@ export function DiscussionView({ id }: { id: string }) {
               />
               <div className="chat-options">
                 {attachments.picker}
-                {topicsSupported && !steps && (
+                {!warroom && topicsSupported && !steps && (
                   <div className="segmented discussion-send-mode" role="radiogroup" aria-label={t('DiscussionView.sentMessages')}>
                     {SEND_MODES.map(({ topic, label, hint }) => {
                       const blocked = topic && topicBlocked && !asTopic

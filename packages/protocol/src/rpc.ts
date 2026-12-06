@@ -1176,6 +1176,11 @@ export const rpcMethods = {
   // See checkAddDiscussionMember and checkRemoveDiscussionMember. Needs discussion-members.
   'discussions.addMember': { params: DiscussionRef.extend({ member: DiscussionMemberFields }), result: Discussion },
   'discussions.removeMember': { params: DiscussionRef.extend({ memberId: z.string().uuid() }), result: Discussion },
+  'discussions.interruptMember': { params: DiscussionRef.extend({ memberId: z.string().uuid() }), result: Discussion },
+  'discussions.setMemberModel': {
+    params: DiscussionRef.extend({ memberId: z.string().uuid(), model: z.string().trim().min(1).max(200), effort: z.string().trim().min(1).max(200).optional() }),
+    result: Discussion
+  },
   // Every project but the first, which stays (see checkEditDiscussionProjects). Needs discussion-projects.
   'discussions.setProjects': { params: DiscussionRef.extend({ projectPaths: z.array(z.string().trim().min(1)).min(1).max(MAX_TASK_REPOS) }), result: Discussion },
   'discussions.setPinned': { params: DiscussionRef.extend({ pinned: z.boolean() }), result: Discussion },

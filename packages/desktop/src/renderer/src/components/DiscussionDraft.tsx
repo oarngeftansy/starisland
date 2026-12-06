@@ -5,7 +5,7 @@ import { DEFAULT_DISCUSSION_REQUIREMENTS, MAX_DISCUSSION_MEMBERS, MAX_DISCUSSION
 import { resolveModel, useAgentCatalog } from '../agent-models'
 import { closeConversationDraft, selectDiscussion, useCore, useDiscussionFormatsSupported, useDiscussionModelProvidersSupported, useDiscussionRequirementsSupported, type DraftCarry } from '../core-store'
 import { composerDraft } from '../composer-drafts'
-import { createDiscussion, defaultMemberName, loadDiscussionPosts } from '../discussions'
+import { createDiscussion, defaultMemberName, defaultWarRoomMembers, loadDiscussionPosts } from '../discussions'
 import { useInstalledAgents } from '../installed-agents'
 import { agentLabel } from '../labels'
 import { usePreferences } from '../preferences'
@@ -118,18 +118,37 @@ function MemberRow({ member, index, agents, providersSupported, chair, author, b
 type Settings = { choice: FormatChoice; members: Draft[]; chair: number; rounds: number | null; anonymous: boolean; requirements: string }
 let kept: Settings | null = null
 
-function membersFor(installed: readonly AgentKind[], carry: DraftCarry | null): Draft[] {
-  const first = carry?.agent ?? installed[0] ?? 'claude'
+function membersFor(installed: readonly AgentKind[], carry: DraftCarry | null): { members: Draft[]; chair: number } {
+  const profiles = Object.values(useCore.getState().agentProfiles)
+  if (!carry && profiles.some((profile) => !profile.archivedAt)) {
+    const preset = defaultWarRoomMembers(profiles, installed)
+    return {
+      members: preset.members.map((member) => ({
+        key: crypto.randomUUID(),
+        agent: member.agent,
+        ...(member.modelProvider ? { modelProvider: member.modelProvider } : {}),
+        ...(member.model ? { model: member.model } : {}),
+        ...(member.effort ? { effort: member.effort } : {}),
+        name: member.name,
+        role: member.role ?? ''
+      })),
+      chair: preset.chair
+    }
+  }
+  const first = carry?.agent ?? installed[0] ?? 'antigravity'
   const second = installed.find((agent) => agent !== first) ?? first
-  return [
-    {
-      key: crypto.randomUUID(), agent: first,
-      ...(carry?.modelProvider ? { modelProvider: carry.modelProvider } : {}),
-      ...(carry?.model ? { model: carry.model } : {}),
-      name: null, role: ''
-    },
-    { key: crypto.randomUUID(), agent: second, name: null, role: '' }
-  ]
+  return {
+    members: [
+      {
+        key: crypto.randomUUID(), agent: first,
+        ...(carry?.modelProvider ? { modelProvider: carry.modelProvider } : {}),
+        ...(carry?.model ? { model: carry.model } : {}),
+        name: null, role: ''
+      },
+      { key: crypto.randomUUID(), agent: second, name: null, role: '' }
+    ],
+    chair: 0
+  }
 }
 
 function settingsFrom(from: Discussion): Settings {
@@ -163,8 +182,9 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
   const requested = useCore((s) => s.conversationDraftProjects)
   // Going on from what a group chat produced, the format asked for comes along.
   const [settings] = useState<Settings>(() => {
+    const defaults = membersFor(installed, providersSupported ? carry : carry && { ...carry, modelProvider: null })
     const base = from ? settingsFrom(from) : kept ?? {
-      choice: 'auto', members: membersFor(installed, providersSupported ? carry : carry && { ...carry, modelProvider: null }), chair: 0, rounds: null, anonymous: false, requirements: DEFAULT_DISCUSSION_REQUIREMENTS
+      choice: 'warroom', members: defaults.members, chair: defaults.chair, rounds: null, anonymous: false, requirements: ''
     }
     return carry?.format ? { ...base, choice: carry.format, rounds: null } : base
   })
@@ -180,7 +200,7 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
   const [busy, setBusy] = useState(false)
   useEffect(() => { if (!from) kept = { choice, members, chair, rounds: roundsPicked, anonymous, requirements } }, [from, choice, members, chair, roundsPicked, anonymous, requirements])
   const formatsSupported = useDiscussionFormatsSupported()
-  const available: readonly DiscussionFormat[] = formatsSupported ? ['roundtable', 'review', 'research'] : ['roundtable']
+  const available: readonly DiscussionFormat[] = formatsSupported ? ['warroom', 'roundtable', 'review', 'research'] : ['warroom', 'roundtable']
   // Auto follows what is written: the rule's guess at once, then a member agent's small model's
   // judgement once typing pauses. The format a start runs is what the page shows throughout.
   const quickModels = usePreferences((p) => p.quickModels)
@@ -188,6 +208,7 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
   const judged = suggestion.format && available.includes(suggestion.format) ? suggestion.format : null
   const recommended = judged ? { format: judged, reason: REASON_OF[judged] } : recommendFormat(topic, available)
   const format = chosenFormat(choice, recommended.format, available)
+  const warroom = format === 'warroom'
   const reviewing = format === 'review'
   // Research runs in three steps, with no rounds to pick.
   const researching = format === 'research'
@@ -213,7 +234,7 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
   const clash = names.find((name, index) => names.indexOf(name) !== index)
   const attachments = useDiscussionAttachments(busy)
   const canStart = !busy && !attachments.waiting && (!attachments.hasAttachments || attachments.enabled)
-    && (topic.trim() !== '' || attachments.hasAttachments) && members.length >= MIN_DISCUSSION_MEMBERS && !clash && names.every(Boolean)
+    && (warroom || topic.trim() !== '' || attachments.hasAttachments) && members.length >= MIN_DISCUSSION_MEMBERS && !clash && names.every(Boolean)
 
   const update = (index: number, next: Draft) => setMembers(members.map((each, at) => (at === index ? next : each)))
   const add = () => setMembers([...members, { key: crypto.randomUUID(), agent: installed[members.length % Math.max(installed.length, 1)] ?? 'claude', name: null, role: '' }])
@@ -374,7 +395,7 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
                 disabled={busy}
                 maxLength={20000}
                 aria-label={t('DiscussionDraft.topic')}
-                placeholder={reviewing ? t('DiscussionDraft.whatShouldBeDrafted') : researching ? t('DiscussionDraft.whatShouldBeResearched') : t('DiscussionDraft.whatShouldBeDiscussedDescribeTheQuestionAnd')}
+                placeholder={warroom ? '（可选）直接输入第一条指令，或留空点右下角「进入作战群」直接开聊…' : reviewing ? t('DiscussionDraft.whatShouldBeDrafted') : researching ? t('DiscussionDraft.whatShouldBeResearched') : t('DiscussionDraft.whatShouldBeDiscussedDescribeTheQuestionAnd')}
                 onChange={(event) => setTopic(event.target.value)}
                 onKeyDown={(event) => {
                   if (!sendsMessage(event)) return
@@ -384,11 +405,13 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
               />
               <div className="chat-options">
                 {attachments.picker}
-                <span className="discussion-draft-readonly" data-tooltip={t('DiscussionDraft.membersReadOnlyHint')}>{t('DiscussionDraft.membersReadOnly')}</span>
-                {!researching && <span className="chat-options-note muted">{reviewing ? t('DiscussionDraft.revisions', { value1: rounds }) : t('DiscussionDraft.rounds_823', { value1: rounds })}</span>}
+                {warroom
+                  ? <span className="discussion-draft-readonly warroom-writable-pill" data-tooltip="全员拥有完整读写、命令执行与预览权限，直连当前项目目录">⚡ 全权限直连项目目录</span>
+                  : <span className="discussion-draft-readonly" data-tooltip={t('DiscussionDraft.membersReadOnlyHint')}>{t('DiscussionDraft.membersReadOnly')}</span>}
+                {!researching && !warroom && <span className="chat-options-note muted">{reviewing ? t('DiscussionDraft.revisions', { value1: rounds }) : t('DiscussionDraft.rounds_823', { value1: rounds })}</span>}
                 <span className="chat-dock-spacer" />
                 <button type="button" className="button primary discussion-draft-start" data-tooltip={startLabel} data-tooltip-side="top-end" disabled={!canStart} onClick={() => void start()}>
-                  {busy ? t('DiscussionDraft.starting') : reviewing ? t('DiscussionDraft.startReview') : researching ? t('DiscussionDraft.startResearch') : t('DiscussionDraft.startDiscussion')}
+                  {busy ? t('DiscussionDraft.starting') : warroom ? '进入作战群' : reviewing ? t('DiscussionDraft.startReview') : researching ? t('DiscussionDraft.startResearch') : t('DiscussionDraft.startDiscussion')}
                   <EnterIcon />
                 </button>
               </div>

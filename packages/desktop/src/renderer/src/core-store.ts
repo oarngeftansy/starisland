@@ -1029,7 +1029,15 @@ export function useSquadsSupported(): boolean {
 }
 
 export function selectDiscussion(id: string | null): void {
-  useCore.setState({ selectedDiscussionId: id, section: 'discussions', conversationDraft: false, ...PAGES_CLOSED })
+  const discussion = id ? useCore.getState().discussions[id] : undefined
+  const primary = discussion?.projectPaths[0]
+  useCore.setState({
+    selectedDiscussionId: id,
+    section: 'discussions',
+    conversationDraft: false,
+    ...(primary ? { gitLocation: { project: primary, workspace: primary } } : {}),
+    ...PAGES_CLOSED
+  })
 }
 
 // The new page set to a group chat on `text`, with the members and projects of `from`, in `format`
