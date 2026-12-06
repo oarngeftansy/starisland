@@ -1,0 +1,11 @@
+node_modules/
+out/
+packages/desktop/build/linux-backend/
+dist/
+*.log
+.DS_Store
+.env*
+.idea/
+work/
+*.zip
+

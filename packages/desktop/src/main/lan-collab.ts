@@ -1,0 +1,1131 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { networkInterfaces, userInfo } from 'node:os'
+import { dirname, extname, normalize, resolve } from 'node:path'
+import { WebSocket, WebSocketServer } from 'ws'
+import { PROTOCOL_VERSION, RPC_ERROR, coreUrl, type CoreEndpoint } from '@antumi/protocol'
+import type { BackendAccess } from '../shared/backend-location'
+import {
+  buildLanInviteLink,
+  LanCollabJoinRequest,
+  LanCollabStatus,
+  LanCollabUpdate,
+  parseLanInviteLink,
+  type LanCollabAccess,
+  type LanCollaborator,
+  type LanCollabJoinResult
+} from '../shared/lan-collab'
+
+type PersistedLanConfig = {
+  enabled: boolean
+  port: number
+  pin: string
+  access: LanCollabAccess
+  tagSenderName: boolean
+}
+
+type CollaboratorSession = {
+  id: string
+  token: string
+  name: string
+  ip: string
+  connectedAt: number
+  sockets: Set<WebSocket>
+}
+
+const DEFAULT_PORT = 18800
+const COOKIE_NAME = 'antumi_lan_token'
+
+const MIME_BY_EXT: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf'
+}
+
+// Read-only RPC method matcher when the host sets LAN access to `readonly`.
+function isReadOnlyRpcMethod(method: string): boolean {
+  if (method === 'system.hello' || method === 'system.awakeStatus' || method === 'environment.check') return true
+  if (
+    method.endsWith('.list') ||
+    method.endsWith('.listAll') ||
+    method.endsWith('.get') ||
+    method.endsWith('.read') ||
+    method.endsWith('.readText') ||
+    method.endsWith('.status') ||
+    method.endsWith('.diff') ||
+    method.endsWith('.changes') ||
+    method.endsWith('.history') ||
+    method.endsWith('.detail') ||
+    method.endsWith('.compare') ||
+    method.endsWith('.containing') ||
+    method.endsWith('.outgoing') ||
+    method.endsWith('.branches') ||
+    method.endsWith('.branchOptions') ||
+    method.endsWith('.configuration') ||
+    method.endsWith('.chatCatalog') ||
+    method.endsWith('.chatCatalogProblem') ||
+    method.endsWith('.chatCommands') ||
+    method.endsWith('.mentionTargets') ||
+    method.endsWith('.searchFiles') ||
+    method.endsWith('.search') ||
+    method.endsWith('.chatItems') ||
+    method.endsWith('.messages') ||
+    method.endsWith('.stages') ||
+    method.endsWith('.posts') ||
+    method.endsWith('.targets') ||
+    method.endsWith('.available') ||
+    method.endsWith('.scope') ||
+    method.endsWith('.runs') ||
+    method.endsWith('.activeRuns') ||
+    method.endsWith('.roster') ||
+    method.endsWith('.resolve') ||
+    method.includes('.watch') ||
+    method.includes('.unwatch')
+  ) {
+    return true
+  }
+  return false
+}
+
+// Safely attach `[CollaboratorName]` without shifting character offsets when inline `references` exist.
+function annotateSenderFrame(rawFrame: string, collaboratorName: string): string {
+  try {
+    const parsed = JSON.parse(rawFrame) as Record<string, unknown>
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.method !== 'string') return rawFrame
+    const method = parsed.method
+    const params = parsed.params as Record<string, unknown> | undefined
+    if (!params || typeof params !== 'object') return rawFrame
+
+    const tag = `[${collaboratorName}]`
+    if (method === 'conversations.send' || method === 'conversations.continue') {
+      if (typeof params.text === 'string' && params.text.trim() && !params.text.includes(tag)) {
+        const hasRefs = Array.isArray(params.references) && params.references.length > 0
+        params.text = hasRefs ? `${params.text}\n\n— 协作者：${collaboratorName}` : `${tag} ${params.text}`
+        return JSON.stringify(parsed)
+      }
+    } else if (method === 'discussions.post' || method === 'discussions.newTopic') {
+      if (typeof params.text === 'string' && params.text.trim() && !params.text.includes(tag)) {
+        params.text = `${tag} ${params.text}`
+        return JSON.stringify(parsed)
+      }
+      if (typeof params.message === 'string' && params.message.trim() && !params.message.includes(tag)) {
+        params.message = `${tag} ${params.message}`
+        return JSON.stringify(parsed)
+      }
+    }
+  } catch {
+    // Pass unparseable frames unchanged; core will validate.
+  }
+  return rawFrame
+}
+
+function generatePin(): string {
+  return String(randomInt(100000, 999999))
+}
+
+function listPrivateIpv4(): string[] {
+  const nets = networkInterfaces()
+  const lan192: string[] = []
+  const lanOther: string[] = []
+  const virtuals: string[] = []
+  for (const [name, addrs] of Object.entries(nets)) {
+    if (!addrs) continue
+    const lower = name.toLowerCase()
+    const isVirtual = /tun|tap|utun|wintun|vpn|clash|mihomo|sing-box|zod|proxy|wsl|vethernet|docker|vmware|vbox|hyper-v|loopback|tailscale|zerotier/i.test(lower)
+    for (const addr of addrs) {
+      if (addr.family !== 'IPv4' || addr.internal) continue
+      const ip = addr.address
+      if (ip.startsWith('169.254.') || ip.startsWith('198.18.') || ip.startsWith('198.19.')) continue
+      if (isVirtual || /^172\.(?:1[6-9]|2\d|3[01])\.\d+\.1$/.test(ip)) {
+        virtuals.push(ip)
+      } else if (ip.startsWith('192.168.')) {
+        lan192.push(ip)
+      } else {
+        lanOther.push(ip)
+      }
+    }
+  }
+  return [...new Set([...lan192, ...lanOther, ...virtuals])]
+}
+
+function parseCookies(header: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {}
+  if (!header) return out
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=')
+    if (idx <= 0) continue
+    const k = part.slice(0, idx).trim()
+    const v = part.slice(idx + 1).trim()
+    if (k) {
+      try {
+        out[k] = decodeURIComponent(v)
+      } catch {
+        out[k] = v
+      }
+    }
+  }
+  return out
+}
+
+function safeEqualText(a: string, b: string): boolean {
+  const ba = Buffer.from(a)
+  const bb = Buffer.from(b)
+  return ba.length === bb.length && timingSafeEqual(ba, bb)
+}
+
+function clientIp(req: IncomingMessage): string {
+  const raw = req.socket.remoteAddress ?? ''
+  return raw.startsWith('::ffff:') ? raw.slice(7) : raw
+}
+
+function renderLoginHtml(): string {
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Starisland · 局域网协作接入</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f7f7f6; --card: #ffffff; --fg: #141413; --muted: #6b6a65;
+      --border: #e3e2dd; --inp: #f2f1ed; --btn: #141413; --btn-fg: #ffffff; --err: #c93b3b;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1012; --card: #17181c; --fg: #f2f3f5; --muted: #8b8f98;
+        --border: #282b32; --inp: #111216; --btn: #f2f3f5; --btn-fg: #0f1012; --err: #f87171;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px;
+      background: var(--bg); color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    .card {
+      width: min(380px, 100%); background: var(--card); border: 1px solid var(--border);
+      border-radius: 14px; padding: 28px 24px; box-shadow: 0 18px 48px rgba(0,0,0,0.16);
+    }
+    h1 { margin: 0 0 6px; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+    p { margin: 0 0 20px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+    label { display: block; font-size: 12px; font-weight: 500; color: var(--muted); margin: 0 0 6px; }
+    input {
+      width: 100%; background: var(--inp); color: var(--fg); border: 1px solid var(--border);
+      border-radius: 8px; padding: 9px 12px; font-size: 14px; outline: none; margin-bottom: 14px;
+    }
+    input:focus { border-color: var(--fg); }
+    button {
+      width: 100%; background: var(--btn); color: var(--btn-fg); border: none;
+      border-radius: 8px; padding: 10px 14px; font-size: 13.5px; font-weight: 600; cursor: pointer;
+    }
+    button:disabled { opacity: 0.5; cursor: default; }
+    .err { color: var(--err); font-size: 12.5px; margin-bottom: 12px; min-height: 18px; }
+  </style>
+</head>
+<body>
+  <form class="card" id="loginForm">
+    <h1>加入 Starisland 协作工作台</h1>
+    <p>输入你的协作昵称与访问口令，进入完整同步工作区（也可粘贴邀请链接进本地 Starisland 客户端直连）。</p>
+    <label for="nameInp">你的昵称（显示在在线列表与提问署名）</label>
+    <input id="nameInp" name="name" type="text" maxlength="24" placeholder="例如：策划-阿明" required autocomplete="nickname" />
+    <label for="pinInp">协作口令（PIN）</label>
+    <input id="pinInp" name="pin" type="password" maxlength="32" placeholder="主机显示的协作口令" required autocomplete="current-password" />
+    <div class="err" id="errBox"></div>
+    <button type="submit" id="submitBtn">连接并进入 Starisland</button>
+  </form>
+  <script>
+    const savedName = localStorage.getItem('antumi_lan_name') || '';
+    if (savedName) document.getElementById('nameInp').value = savedName;
+    const qs = new URLSearchParams(location.search);
+    const invitePin = qs.get('invite') || qs.get('pin') || '';
+    if (invitePin) document.getElementById('pinInp').value = invitePin;
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById('errBox');
+      const btn = document.getElementById('submitBtn');
+      const name = document.getElementById('nameInp').value.trim();
+      const pin = document.getElementById('pinInp').value.trim();
+      if (!name || !pin) return;
+      btn.disabled = true;
+      errBox.textContent = '';
+      try {
+        const res = await fetch('/lan-api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, pin })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          errBox.textContent = data.error || '口令错误或连接被拒绝';
+          btn.disabled = false;
+          return;
+        }
+        localStorage.setItem('antumi_lan_name', name);
+        location.replace('/');
+      } catch (err) {
+        errBox.textContent = '无法连接主机：' + (err.message || err);
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>`
+}
+
+function renderLanBridgeScript(protocolVersion: number, appVersion: string): string {
+  return `(function () {
+  if (window.antumi) return;
+  const listeners = new Set();
+  let es = null;
+  function ensureSse() {
+    if (es) return;
+    es = new EventSource('/lan-events');
+    es.addEventListener('status', (ev) => {
+      try {
+        const data = JSON.parse(ev.data);
+        listeners.forEach((fn) => { try { fn(data); } catch {} });
+      } catch {}
+    });
+    es.onerror = () => {};
+  }
+  window.antumi = {
+    platform: 'web',
+    desktopPetSupported: false,
+    onFullScreenChange: () => () => {},
+    appVersion: async () => ${JSON.stringify(appVersion)},
+    getCoreEndpoint: async () => {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      return {
+        port: Number(location.port) || 80,
+        token: 'lan-session',
+        pid: 0,
+        protocolVersion: ${protocolVersion},
+        wsUrl: proto + '//' + location.host + '/lan-rpc'
+      };
+    },
+    // Tells Antumi's renderer that files live on the host machine so folder pickers use Core's remote folder dialog!
+    backendAccess: async () => ({
+      where: { kind: 'ssh', host: location.host },
+      filesHere: false
+    }),
+    pickFolder: async () => null,
+    setTheme: async () => {},
+    setLanguage: async () => {},
+    lanCollabStatus: async () => {
+      const r = await fetch('/lan-api/status', { cache: 'no-store' });
+      if (r.status === 401) { location.reload(); return null; }
+      return r.ok ? r.json() : null;
+    },
+    lanCollabLogout: async () => {
+      await fetch('/lan-api/logout', { method: 'POST' }).catch(() => {});
+      location.reload();
+    },
+    onLanCollabChanged: (fn) => {
+      listeners.add(fn);
+      ensureSse();
+      return () => { listeners.delete(fn); };
+    }
+  };
+})();\n`
+}
+
+export class LanCollabHost {
+  private config: PersistedLanConfig = {
+    enabled: true,
+    port: DEFAULT_PORT,
+    pin: generatePin(),
+    access: 'collaborate',
+    tagSenderName: true
+  }
+  private server: Server | null = null
+  private wss: WebSocketServer | null = null
+  private state: 'off' | 'running' | 'failed' = 'off'
+  private lastError: string | null = null
+  private readonly sessions = new Map<string, CollaboratorSession>()
+  private readonly sseClients = new Set<ServerResponse>()
+  private readonly failedAttempts = new Map<string, { count: number; resetAt: number }>()
+  private readonly statusListeners = new Set<(status: LanCollabStatus) => void>()
+
+  constructor(
+    private readonly options: {
+      configFile: string
+      rendererDir: string
+      appVersion: string
+      getCoreEndpoint: () => Promise<CoreEndpoint | null>
+    }
+  ) {}
+
+  onStatusChanged(listener: (status: LanCollabStatus) => void): () => void {
+    this.statusListeners.add(listener)
+    return () => this.statusListeners.delete(listener)
+  }
+
+  async init(): Promise<void> {
+    await this.loadConfig()
+    if (this.config.enabled) {
+      await this.startServer()
+    }
+  }
+
+  status(selfRole: 'host' | 'collaborator' = 'host', selfName = '主机', savedNickname = ''): LanCollabStatus {
+    const ips = listPrivateIpv4()
+    const urls = this.state === 'running' ? ips.map((ip) => `http://${ip}:${this.config.port}`) : []
+    const inviteLinks = selfRole === 'host' && this.state === 'running'
+      ? urls.map((u) => buildLanInviteLink(u, this.config.pin))
+      : []
+    const collaborators: LanCollaborator[] = []
+    for (const s of this.sessions.values()) {
+      collaborators.push({
+        id: s.id,
+        name: s.name,
+        ip: s.ip,
+        access: this.config.access,
+        connectedAt: s.connectedAt,
+        activeConnections: s.sockets.size
+      })
+    }
+    collaborators.sort((a, b) => b.activeConnections - a.activeConnections || b.connectedAt - a.connectedAt)
+    return {
+      enabled: this.config.enabled,
+      state: this.config.enabled ? this.state : 'off',
+      port: this.config.port,
+      pin: this.config.pin,
+      access: this.config.access,
+      tagSenderName: this.config.tagSenderName,
+      error: this.lastError,
+      urls,
+      inviteLinks,
+      collaborators,
+      selfRole,
+      selfName,
+      remoteHost: null,
+      savedNickname
+    }
+  }
+
+  async update(raw: unknown): Promise<LanCollabStatus> {
+    const parsed = LanCollabUpdate.safeParse(raw)
+    if (!parsed.success) return this.status()
+    const patch = parsed.data
+    const prevEnabled = this.config.enabled
+    const prevPort = this.config.port
+    const prevPin = this.config.pin
+
+    if (patch.enabled !== undefined) this.config.enabled = patch.enabled
+    if (patch.port !== undefined) this.config.port = patch.port
+    if (patch.access !== undefined) this.config.access = patch.access
+    if (patch.tagSenderName !== undefined) this.config.tagSenderName = patch.tagSenderName
+    if (patch.regeneratePin) this.config.pin = generatePin()
+    else if (patch.pin !== undefined && patch.pin.trim().length >= 4) this.config.pin = patch.pin.trim()
+
+    await this.saveConfig()
+
+    if (this.config.pin !== prevPin) {
+      this.disconnectAllSessions('pin-changed')
+    }
+
+    if (!this.config.enabled) {
+      if (prevEnabled || this.server) {
+        await this.stopServer()
+      }
+    } else if (!prevEnabled || this.config.port !== prevPort || this.state !== 'running') {
+      await this.stopServer()
+      await this.startServer()
+    }
+
+    this.broadcastStatus()
+    return this.status()
+  }
+
+  kickCollaborator(id: string): LanCollabStatus {
+    for (const [token, sess] of this.sessions.entries()) {
+      if (sess.id === id) {
+        for (const ws of sess.sockets) {
+          try {
+            ws.close(4003, 'removed by host')
+          } catch {}
+        }
+        this.sessions.delete(token)
+      }
+    }
+    this.broadcastStatus()
+    return this.status()
+  }
+
+  async stop(): Promise<void> {
+    await this.stopServer()
+  }
+
+  private async loadConfig(): Promise<void> {
+    try {
+      if (!existsSync(this.options.configFile)) {
+        await this.saveConfig()
+        return
+      }
+      const raw = JSON.parse(await readFile(this.options.configFile, 'utf8')) as Partial<PersistedLanConfig>
+      if (typeof raw.enabled === 'boolean') this.config.enabled = raw.enabled
+      if (typeof raw.port === 'number' && raw.port >= 1024 && raw.port <= 65535) this.config.port = raw.port
+      if (typeof raw.pin === 'string' && raw.pin.length >= 4) this.config.pin = raw.pin
+      if (raw.access === 'collaborate' || raw.access === 'readonly') this.config.access = raw.access
+      if (typeof raw.tagSenderName === 'boolean') this.config.tagSenderName = raw.tagSenderName
+    } catch {
+      // Keep safe defaults on corrupt file.
+    }
+  }
+
+  private async saveConfig(): Promise<void> {
+    try {
+      await mkdir(dirname(this.options.configFile), { recursive: true })
+      await writeFile(this.options.configFile, JSON.stringify(this.config, null, 2), { encoding: 'utf8', mode: 0o600 })
+    } catch (err) {
+      console.error('[antumi-lan] failed to persist config', err)
+    }
+  }
+
+  private disconnectAllSessions(reason: string): void {
+    for (const sess of this.sessions.values()) {
+      for (const ws of sess.sockets) {
+        try {
+          ws.close(4001, reason)
+        } catch {}
+      }
+    }
+    this.sessions.clear()
+  }
+
+  private broadcastStatus(): void {
+    const hostStatus = this.status('host', '主机')
+    this.statusListeners.forEach((fn) => {
+      try {
+        fn(hostStatus)
+      } catch {}
+    })
+    for (const res of this.sseClients) {
+      try {
+        res.write(`event: status\ndata: ${JSON.stringify(this.status('collaborator', ''))}\n\n`)
+      } catch {
+        this.sseClients.delete(res)
+      }
+    }
+  }
+
+  private sessionFromRequest(req: IncomingMessage): CollaboratorSession | null {
+    const cookies = parseCookies(req.headers.cookie)
+    let tok = cookies[COOKIE_NAME] ?? ''
+    if (!tok && req.url) {
+      try {
+        tok = new URL(req.url, 'http://localhost').searchParams.get('lan_token') ?? ''
+      } catch {}
+    }
+    return tok ? (this.sessions.get(tok) ?? null) : null
+  }
+
+  private checkRateLimit(ip: string): boolean {
+    const now = Date.now()
+    const rec = this.failedAttempts.get(ip)
+    if (!rec || now > rec.resetAt) return true
+    return rec.count < 10
+  }
+
+  private recordFailure(ip: string): void {
+    const now = Date.now()
+    const rec = this.failedAttempts.get(ip)
+    if (!rec || now > rec.resetAt) {
+      this.failedAttempts.set(ip, { count: 1, resetAt: now + 60_000 })
+    } else {
+      rec.count += 1
+    }
+  }
+
+  private async startServer(): Promise<void> {
+    const server = createServer((req, res) => {
+      void this.handleHttp(req, res).catch((err) => {
+        console.error('[antumi-lan] HTTP error', err)
+        if (!res.headersSent) {
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({ error: 'internal error' }))
+        }
+      })
+    })
+    const wss = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 * 1024 })
+
+    server.on('upgrade', (req, socket, head) => {
+      const urlPath = (req.url ?? '/').split('?')[0]
+      if (urlPath !== '/lan-rpc') {
+        socket.destroy()
+        return
+      }
+      const collab = this.sessionFromRequest(req)
+      if (!collab || !this.config.enabled) {
+        socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n')
+        socket.destroy()
+        return
+      }
+      wss.handleUpgrade(req, socket, head, (clientWs) => {
+        void this.bridgeWebSocket(clientWs, collab)
+      })
+    })
+
+    await new Promise<void>((resolveStart) => {
+      server.once('error', (err: NodeJS.ErrnoException) => {
+        this.state = 'failed'
+        this.lastError = err.code === 'EADDRINUSE' ? `端口 ${this.config.port} 已被占用` : err.message
+        this.server = null
+        this.wss = null
+        resolveStart()
+      })
+      server.listen(this.config.port, '0.0.0.0', () => {
+        this.server = server
+        this.wss = wss
+        this.state = 'running'
+        this.lastError = null
+        resolveStart()
+      })
+    })
+  }
+
+  private async stopServer(): Promise<void> {
+    this.disconnectAllSessions('server-stopped')
+    for (const res of this.sseClients) {
+      try {
+        res.end()
+      } catch {}
+    }
+    this.sseClients.clear()
+    const wss = this.wss
+    const srv = this.server
+    this.wss = null
+    this.server = null
+    this.state = 'off'
+    if (wss) {
+      await new Promise<void>((r) => wss.close(() => r()))
+    }
+    if (srv) {
+      await new Promise<void>((r) => srv.close(() => r()))
+    }
+  }
+
+  private async bridgeWebSocket(clientWs: WebSocket, collab: CollaboratorSession): Promise<void> {
+    const endpoint = await this.options.getCoreEndpoint()
+    if (!endpoint) {
+      clientWs.close(1013, 'core starting')
+      return
+    }
+
+    const upstream = new WebSocket(coreUrl(endpoint), { maxPayload: 8 * 1024 * 1024 })
+    const queuedToCore: string[] = []
+    let upstreamOpen = false
+
+    collab.sockets.add(clientWs)
+    this.broadcastStatus()
+
+    const cleanup = () => {
+      if (collab.sockets.delete(clientWs)) {
+        this.broadcastStatus()
+      }
+      if (upstream.readyState === WebSocket.OPEN || upstream.readyState === WebSocket.CONNECTING) {
+        try {
+          upstream.close()
+        } catch {}
+      }
+      if (clientWs.readyState === WebSocket.OPEN || clientWs.readyState === WebSocket.CONNECTING) {
+        try {
+          clientWs.close()
+        } catch {}
+      }
+    }
+
+    upstream.on('open', () => {
+      upstreamOpen = true
+      while (queuedToCore.length > 0 && upstream.readyState === WebSocket.OPEN) {
+        const frame = queuedToCore.shift()!
+        upstream.send(frame)
+      }
+    })
+
+    upstream.on('message', (data) => {
+      if (clientWs.readyState === WebSocket.OPEN) {
+        clientWs.send(typeof data === 'string' ? data : data.toString('utf8'))
+      }
+    })
+
+    upstream.on('close', () => cleanup())
+    upstream.on('error', () => cleanup())
+
+    clientWs.on('message', (data) => {
+      const text = typeof data === 'string' ? data : data.toString('utf8')
+      if (this.config.access === 'readonly') {
+        try {
+          const parsed = JSON.parse(text) as { id?: number; method?: string }
+          if (parsed && typeof parsed.method === 'string' && !isReadOnlyRpcMethod(parsed.method)) {
+            const errFrame = JSON.stringify({
+              jsonrpc: '2.0',
+              id: typeof parsed.id === 'number' ? parsed.id : null,
+              error: {
+                code: RPC_ERROR.rejected,
+                message: '主机已将局域网协作设为「仅查看」模式，如需发消息或修改任务请让主机切换为「完全协同」。',
+                data: { reason: 'lan-readonly' }
+              }
+            })
+            if (clientWs.readyState === WebSocket.OPEN) clientWs.send(errFrame)
+            return
+          }
+        } catch {}
+      }
+
+      const outgoing = this.config.tagSenderName ? annotateSenderFrame(text, collab.name) : text
+      if (upstreamOpen && upstream.readyState === WebSocket.OPEN) {
+        upstream.send(outgoing)
+      } else if (queuedToCore.length < 64) {
+        queuedToCore.push(outgoing)
+      }
+    })
+
+    clientWs.on('close', () => cleanup())
+    clientWs.on('error', () => cleanup())
+  }
+
+  private async readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+    const chunks: Buffer[] = []
+    let total = 0
+    for await (const chunk of req) {
+      const b = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      total += b.length
+      if (total > 64 * 1024) throw new Error('payload too large')
+      chunks.push(b)
+    }
+    if (!chunks.length) return {}
+    return JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>
+  }
+
+  private sendJson(res: ServerResponse, status: number, payload: unknown, extraHeaders?: Record<string, string>): void {
+    const body = JSON.stringify(payload)
+    res.writeHead(status, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      ...extraHeaders
+    })
+    res.end(body)
+  }
+
+  private async handleHttp(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const urlObj = new URL(req.url ?? '/', 'http://localhost')
+    const pathname = urlObj.pathname
+
+    if (pathname === '/lan-api/login' && req.method === 'POST') {
+      const ip = clientIp(req)
+      if (!this.checkRateLimit(ip)) {
+        this.sendJson(res, 429, { error: '尝试次数过多，请 1 分钟后再试' })
+        return
+      }
+      const body = await this.readJsonBody(req).catch((): Record<string, unknown> => ({}))
+      const name = String(body.name ?? '').trim().slice(0, 24)
+      const pin = String(body.pin ?? '').trim()
+      if (!name) {
+        this.sendJson(res, 400, { error: '请填写你的协作昵称' })
+        return
+      }
+      if (!pin || !safeEqualText(pin, this.config.pin)) {
+        this.recordFailure(ip)
+        this.sendJson(res, 401, { error: '协作口令（PIN）不正确' })
+        return
+      }
+      const token = randomBytes(24).toString('hex')
+      const session: CollaboratorSession = {
+        id: randomBytes(8).toString('hex'),
+        token,
+        name,
+        ip,
+        connectedAt: Date.now(),
+        sockets: new Set()
+      }
+      this.sessions.set(token, session)
+      this.broadcastStatus()
+      this.sendJson(
+        res,
+        200,
+        { ok: true, id: session.id, name: session.name, token },
+        {
+          'Set-Cookie': `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`
+        }
+      )
+      return
+    }
+
+    const collab = this.sessionFromRequest(req)
+
+    if (pathname === '/lan-api/logout' && req.method === 'POST') {
+      if (collab) {
+        for (const ws of collab.sockets) {
+          try {
+            ws.close(4000, 'logout')
+          } catch {}
+        }
+        this.sessions.delete(collab.token)
+        this.broadcastStatus()
+      }
+      this.sendJson(
+        res,
+        200,
+        { ok: true },
+        { 'Set-Cookie': `${COOKIE_NAME}=; Path=/; HttpOnly; Max-Age=0` }
+      )
+      return
+    }
+
+    if (pathname === '/lan-api/status' && req.method === 'GET') {
+      if (!collab) {
+        this.sendJson(res, 401, { error: 'unauthorized' })
+        return
+      }
+      const st = this.status('collaborator', collab.name)
+      // Do not expose host PIN to remote collaborators
+      this.sendJson(res, 200, { ...st, pin: '******' })
+      return
+    }
+
+    if (pathname === '/lan-events' && req.method === 'GET') {
+      if (!collab) {
+        res.writeHead(401)
+        res.end()
+        return
+      }
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-store',
+        Connection: 'keep-alive'
+      })
+      const snap = { ...this.status('collaborator', collab.name), pin: '******' }
+      res.write(`event: status\ndata: ${JSON.stringify(snap)}\n\n`)
+      this.sseClients.add(res)
+      req.on('close', () => {
+        this.sseClients.delete(res)
+      })
+      return
+    }
+
+    if (pathname === '/lan-bridge.js' && req.method === 'GET') {
+      if (!collab) {
+        res.writeHead(401)
+        res.end()
+        return
+      }
+      const js = renderLanBridgeScript(PROTOCOL_VERSION, this.options.appVersion)
+      res.writeHead(200, {
+        'Content-Type': 'text/javascript; charset=utf-8',
+        'Cache-Control': 'no-store'
+      })
+      res.end(js)
+      return
+    }
+
+    // If unauthenticated, serve the minimalist LAN login portal
+    if (!collab) {
+      if (pathname === '/' || pathname === '/index.html') {
+        const html = renderLoginHtml()
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+        res.end(html)
+        return
+      }
+      res.writeHead(401)
+      res.end('Unauthorized')
+      return
+    }
+
+    // Authenticated: serve the exact built Antumi renderer static bundle!
+    const rootDir = resolve(this.options.rendererDir)
+    const relReq = pathname === '/' ? 'index.html' : normalize(pathname).replace(/^[/\\]+/, '')
+    const fullPath = resolve(rootDir, relReq)
+    if (!fullPath.startsWith(rootDir) || !existsSync(fullPath)) {
+      res.writeHead(404)
+      res.end('Not Found')
+      return
+    }
+
+    const ext = extname(fullPath).toLowerCase()
+    const mime = MIME_BY_EXT[ext] ?? 'application/octet-stream'
+    const data = await readFile(fullPath)
+
+    if (relReq === 'index.html') {
+      let html = data.toString('utf8')
+      if (!html.includes('/lan-bridge.js')) {
+        html = html.replace('<head>', '<head>\n  <script src="/lan-bridge.js"></script>')
+      }
+      res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': 'no-store' })
+      res.end(html)
+      return
+    }
+
+    res.writeHead(200, {
+      'Content-Type': mime,
+      'Cache-Control': ext === '.js' || ext === '.css' || ext === '.woff2' ? 'public, max-age=3600' : 'no-store'
+    })
+    res.end(data)
+  }
+}
+
+type RemoteConnection = {
+  hostPort: string
+  httpOrigin: string
+  wsOrigin: string
+  port: number
+  token: string
+  name: string
+  lastStatus: LanCollabStatus | null
+}
+
+function defaultSystemNickname(): string {
+  try {
+    return (userInfo().username || '协作者').slice(0, 24)
+  } catch {
+    return '协作者'
+  }
+}
+
+export class LanCollabRemoteClient {
+  private active: RemoteConnection | null = null
+  private pollTimer: ReturnType<typeof setInterval> | null = null
+  private savedNickname = defaultSystemNickname()
+  private readonly listeners = new Set<(status: LanCollabStatus | null) => void>()
+
+  constructor(
+    private readonly options: {
+      clientFile: string
+      onWorkspaceSwitched: () => void
+    }
+  ) {}
+
+  async init(): Promise<void> {
+    try {
+      if (existsSync(this.options.clientFile)) {
+        const raw = JSON.parse(await readFile(this.options.clientFile, 'utf8')) as { nickname?: string }
+        if (typeof raw.nickname === 'string' && raw.nickname.trim()) {
+          this.savedNickname = raw.nickname.trim().slice(0, 24)
+        }
+      }
+    } catch {
+      // keep default nickname
+    }
+  }
+
+  nickname(): string {
+    return this.savedNickname
+  }
+
+  isActive(): boolean {
+    return this.active !== null
+  }
+
+  onStatusChanged(listener: (status: LanCollabStatus | null) => void): () => void {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  coreEndpoint(): CoreEndpoint | null {
+    if (!this.active) return null
+    return {
+      port: this.active.port,
+      token: 'lan-session',
+      pid: 0,
+      protocolVersion: PROTOCOL_VERSION,
+      wsUrl: `${this.active.wsOrigin}/lan-rpc?lan_token=${encodeURIComponent(this.active.token)}`
+    }
+  }
+
+  backendAccess(): BackendAccess | null {
+    if (!this.active) return null
+    return {
+      where: { kind: 'ssh', host: this.active.hostPort },
+      filesHere: false
+    }
+  }
+
+  status(): LanCollabStatus | null {
+    if (!this.active) return null
+    if (this.active.lastStatus) {
+      return {
+        ...this.active.lastStatus,
+        selfRole: 'collaborator',
+        selfName: this.active.name,
+        remoteHost: this.active.hostPort,
+        savedNickname: this.savedNickname
+      }
+    }
+    return {
+      enabled: true,
+      state: 'running',
+      port: this.active.port,
+      pin: '******',
+      access: 'collaborate',
+      tagSenderName: true,
+      error: null,
+      urls: [this.active.httpOrigin],
+      inviteLinks: [],
+      collaborators: [],
+      selfRole: 'collaborator',
+      selfName: this.active.name,
+      remoteHost: this.active.hostPort,
+      savedNickname: this.savedNickname
+    }
+  }
+
+  async join(raw: unknown): Promise<LanCollabJoinResult> {
+    const parsedReq = LanCollabJoinRequest.safeParse(raw)
+    if (!parsedReq.success) {
+      return { ok: false, error: '请粘贴有效的邀请链接并填写你的协作昵称' }
+    }
+    const { invite, name } = parsedReq.data
+    const link = parseLanInviteLink(invite)
+    if (!link) {
+      return { ok: false, error: '无法识别该邀请链接，请粘贴如 starisland://join?host=...&pin=... 的链接' }
+    }
+    const pin = (parsedReq.data.pin?.trim() || link.pin || '').trim()
+    if (!pin) {
+      return { ok: false, error: '链接中未包含协作口令（PIN），请补充填写主机口令' }
+    }
+
+    try {
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 8000)
+      let res: Response
+      try {
+        res = await fetch(`${link.httpOrigin}/lan-api/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, pin }),
+          signal: controller.signal
+        })
+      } finally {
+        clearTimeout(timer)
+      }
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>
+      if (!res.ok || typeof data.token !== 'string' || !data.token) {
+        return {
+          ok: false,
+          error: typeof data.error === 'string' && data.error ? data.error : `连接被拒绝 (HTTP ${res.status})`
+        }
+      }
+
+      if (this.active) {
+        await this.logoutRemoteQuietly(this.active)
+      }
+      this.stopPolling()
+
+      this.savedNickname = name
+      await this.saveNickname(name)
+
+      const portNum = Number(link.hostPort.split(':')[1]) || DEFAULT_PORT
+      this.active = {
+        hostPort: link.hostPort,
+        httpOrigin: link.httpOrigin,
+        wsOrigin: link.wsOrigin,
+        port: portNum,
+        token: data.token,
+        name,
+        lastStatus: null
+      }
+
+      await this.pollOnce()
+      this.pollTimer = setInterval(() => {
+        void this.pollOnce()
+      }, 4000)
+      this.pollTimer.unref?.()
+
+      this.options.onWorkspaceSwitched()
+      return { ok: true, host: link.hostPort, name }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      return { ok: false, error: `无法连接到主机 ${link.hostPort}（请确认处于同一局域网且主机已开启协作）：${msg}` }
+    }
+  }
+
+  async leave(): Promise<void> {
+    const prev = this.active
+    this.active = null
+    this.stopPolling()
+    if (prev) {
+      await this.logoutRemoteQuietly(prev)
+      this.emit(null)
+      this.options.onWorkspaceSwitched()
+    }
+  }
+
+  stop(): void {
+    this.stopPolling()
+  }
+
+  private stopPolling(): void {
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer)
+      this.pollTimer = null
+    }
+  }
+
+  private async pollOnce(): Promise<void> {
+    const cur = this.active
+    if (!cur) return
+    try {
+      const res = await fetch(`${cur.httpOrigin}/lan-api/status?lan_token=${encodeURIComponent(cur.token)}`, {
+        cache: 'no-store'
+      })
+      if (res.status === 401) {
+        // Kicked or host PIN changed -> revert back to local workspace gracefully
+        if (this.active === cur) {
+          this.active = null
+          this.stopPolling()
+          this.emit(null)
+          this.options.onWorkspaceSwitched()
+        }
+        return
+      }
+      if (!res.ok) return
+      const json = await res.json().catch(() => null)
+      const parsed = LanCollabStatus.safeParse(json)
+      if (parsed.success && this.active === cur) {
+        cur.lastStatus = parsed.data
+        this.emit(this.status())
+      }
+    } catch {
+      // Transient network hiccup; WebSocket reconnect handles transport.
+    }
+  }
+
+  private emit(status: LanCollabStatus | null): void {
+    for (const fn of this.listeners) {
+      try {
+        fn(status)
+      } catch {}
+    }
+  }
+
+  private async logoutRemoteQuietly(conn: RemoteConnection): Promise<void> {
+    try {
+      await fetch(`${conn.httpOrigin}/lan-api/logout?lan_token=${encodeURIComponent(conn.token)}`, {
+        method: 'POST'
+      })
+    } catch {}
+  }
+
+  private async saveNickname(nickname: string): Promise<void> {
+    try {
+      await mkdir(dirname(this.options.clientFile), { recursive: true })
+      await writeFile(this.options.clientFile, JSON.stringify({ nickname }, null, 2), { encoding: 'utf8', mode: 0o600 })
+    } catch {}
+  }
+}
