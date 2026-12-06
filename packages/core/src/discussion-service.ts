@@ -1,4 +1,6 @@
+import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { promisify } from 'node:util'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import {
   agentDescriptor,
@@ -39,10 +41,56 @@ import { nextResearchStep, researchAssignments } from './discussion-research'
 import { nextReviewStep, reviewLastRound } from './discussion-review'
 import { Rejection } from './rejection'
 
+const execFileAsync = promisify(execFile)
+const MAX_WARROOM_RELAYS = 6
 const REF_PREFIX = 'discussion:'
 const TURN_PREFIX = `turn:${REF_PREFIX}`
 const UNSUPPORTED_IMAGES = /(?:chat-images-unsupported|unsupported image input|image inputs? (?:is|are) not supported|(?:does not|doesn't|do not) support (?:image|vision)|unsupported (?:input )?modality:? image|不支持图片输入)/i
 const PLAN_DENIAL = '这是只读讨论，不执行计划。请不要提交计划，直接把你的看法作为文字回答写出来。'
+
+function extractRelayMentions(text: string, members: readonly DiscussionMember[], senderId: string): DiscussionMember[] {
+  const cleaned = text.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`\n]+`/g, ' ')
+  const candidates = members.filter((member) => member.id !== senderId)
+  if (cleaned.includes('@所有人') || /@everyone\b/i.test(cleaned)) return candidates
+  const sorted = [...candidates].sort((a, b) => b.name.length - a.name.length)
+  const found = new Set<string>()
+  let rest = cleaned
+  for (const member of sorted) {
+    const tag = `@${member.name}`
+    if (rest.includes(tag)) {
+      found.add(member.id)
+      rest = rest.split(tag).join(' ')
+    }
+  }
+  return candidates.filter((member) => found.has(member.id))
+}
+
+async function listChangedFiles(projectPath: string | undefined): Promise<string[]> {
+  if (!projectPath) return []
+  try {
+    const { stdout } = await execFileAsync('git', ['status', '--porcelain'], {
+      cwd: projectPath,
+      timeout: 1200,
+      windowsHide: true
+    })
+    return stdout
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => line.slice(3).trim().replace(/^"|"$/g, ''))
+      .filter(Boolean)
+      .slice(0, 20)
+  } catch {
+    return []
+  }
+}
+
+function summarizeToolActivity(item: ChatItem): string | null {
+  if (item.kind !== 'tool' || item.status !== 'running') return null
+  const label = (item.title || item.name || '').replace(/\s+/g, ' ').trim()
+  if (!label) return '正在执行工具…'
+  return label.length > 42 ? `${label.slice(0, 40)}…` : label
+}
 
 const DISCUSSION_SELECT = `SELECT id, title, topic, format, requirements, project_paths AS projectPaths, chair_id AS chairId, max_rounds AS maxRounds,
   anonymous, state, step, round, last_round AS lastRound, topic_start AS topicStart, pinned_at AS pinnedAt, archived_at AS archivedAt, created_at AS createdAt, updated_at AS updatedAt
@@ -109,8 +157,9 @@ function deliveryRef(postId: string, delivery?: Delivery | null): string {
 export class DiscussionService {
   private readonly db: DatabaseSync
   private readonly chains = new Map<string, Promise<unknown>>()
-  // Each member's status as last announced, so a conversation's every change does not re-send the discussion.
+  // Each member's status and live tool activity as last announced.
   private readonly statuses = new Map<string, DiscussionMemberStatus>()
+  private readonly activities = new Map<string, string | null>()
 
   constructor(
     file: string,
@@ -121,6 +170,27 @@ export class DiscussionService {
   ) {
     this.db = new DatabaseSync(file)
     this.db.exec('PRAGMA journal_mode = WAL')
+    this.db.exec(`CREATE TABLE IF NOT EXISTS discussion_warroom_state (
+      discussion_id TEXT PRIMARY KEY,
+      auto_relay INTEGER NOT NULL DEFAULT 1,
+      relay_count INTEGER NOT NULL DEFAULT 0
+    )`)
+  }
+
+  private warroomState(id: string): { autoRelay: boolean; relayCount: number } {
+    const row = this.db.prepare('SELECT auto_relay AS autoRelay, relay_count AS relayCount FROM discussion_warroom_state WHERE discussion_id = ?').get(id)
+    if (!row) return { autoRelay: true, relayCount: 0 }
+    return { autoRelay: Boolean(row.autoRelay), relayCount: Number(row.relayCount ?? 0) }
+  }
+
+  private setWarroomState(id: string, patch: { autoRelay?: boolean; relayCount?: number }): void {
+    const current = this.warroomState(id)
+    const nextAuto = patch.autoRelay ?? current.autoRelay
+    const nextCount = patch.relayCount ?? current.relayCount
+    this.db.prepare(`INSERT INTO discussion_warroom_state (discussion_id, auto_relay, relay_count)
+      VALUES (?, ?, ?)
+      ON CONFLICT(discussion_id) DO UPDATE SET auto_relay = excluded.auto_relay, relay_count = excluded.relay_count`)
+      .run(id, Number(nextAuto), nextCount)
   }
 
   close(): void { this.db.close() }
@@ -248,6 +318,7 @@ export class DiscussionService {
       const stopped = discussion.state === 'paused' || discussion.state === 'done'
       const nextRound = discussion.format === 'review' ? Math.max(discussion.round, 1) + 1 : discussion.round + 1
       const said = this.transaction(() => {
+        if (warroom) this.setWarroomState(id, { relayCount: 0 })
         const post = this.insertPost(id, { round: warroom ? 0 : discussion.round, memberId: null, kind: 'user', text, mentions: targets.map((member) => member.id), state: 'done', ...attachments })
         if (!warroom && named.length === 0 && stopped && discussion.format === 'roundtable') {
           this.write(id, { state: 'running', step: 'round', round: nextRound, last_round: nextRound })
@@ -389,6 +460,14 @@ export class DiscussionService {
     })
   }
 
+  async setAutoRelay(id: string, autoRelay: boolean): Promise<Discussion> {
+    return this.serially(id, async () => {
+      this.writable(id)
+      this.setWarroomState(id, { autoRelay })
+      return this.announce(id)
+    })
+  }
+
   async setMemberModel(id: string, memberId: string, model: string, effort?: string): Promise<Discussion> {
     return this.serially(id, async () => {
       const discussion = this.writable(id)
@@ -493,6 +572,7 @@ export class DiscussionService {
       this.transaction(() => {
         this.db.prepare('DELETE FROM discussion_posts WHERE discussion_id = ?').run(id)
         this.db.prepare('DELETE FROM discussion_members WHERE discussion_id = ?').run(id)
+        this.db.prepare('DELETE FROM discussion_warroom_state WHERE discussion_id = ?').run(id)
         this.db.prepare('DELETE FROM discussions WHERE id = ?').run(id)
       })
       if (attached.size) void this.deps.sweeper?.sweep(FREED_ATTACHMENT_GRACE_MS, attached).catch(() => {})
@@ -503,6 +583,17 @@ export class DiscussionService {
   // A turn named after a post ended in a member's conversation: its reply becomes the post, read
   // once the turn's message is recorded.
   observe(conversationId: string, items: readonly ChatItem[]): void {
+    const toolItem = [...items].reverse().find((item) => item.kind === 'tool')
+    if (toolItem) {
+      const member = this.memberOf(conversationId)
+      if (member && this.pendingOf(member.id)) {
+        const nextActivity = summarizeToolActivity(toolItem)
+        if (nextActivity && this.activities.get(member.id) !== nextActivity) {
+          this.activities.set(member.id, nextActivity)
+          this.announce(member.discussionId)
+        }
+      }
+    }
     for (const item of items) {
       const postId = turnPostId(item)
       if (!postId || item.kind !== 'turn') continue
@@ -776,7 +867,31 @@ export class DiscussionService {
       await this.deliver(publicPost(post), member, delivery, true)
       return
     }
+    this.activities.delete(member.id)
     this.settle(post.id, member.conversationId, state === 'completed' ? null : error ?? state)
+    const discussion = this.get(post.discussionId)
+    if (!isWarRoom(discussion.format) || state !== 'completed') return
+    const settled = this.findPost(post.id)
+    if (!settled || settled.state !== 'done') return
+    // Attach touched workspace files snapshot for quick Diff inspection.
+    const changedFiles = await listChangedFiles(discussion.projectPaths[0])
+    if (changedFiles.length > 0) {
+      const existing = this.db.prepare('SELECT attachments FROM discussion_posts WHERE id = ?').get(post.id)
+      const parsed = existing?.attachments ? JSON.parse(String(existing.attachments)) as Record<string, unknown> : {}
+      this.db.prepare('UPDATE discussion_posts SET attachments = ?, updated_at = ? WHERE id = ?')
+        .run(JSON.stringify({ ...parsed, changedFiles }), this.now(), post.id)
+      this.announcePosts(post.discussionId, [this.postOf(post.discussionId, post.id)])
+    }
+    // Swarm autonomous @-handoff: wake mentioned idle teammates up to MAX_WARROOM_RELAYS hops.
+    const sw = this.warroomState(discussion.id)
+    if (!sw.autoRelay || sw.relayCount >= MAX_WARROOM_RELAYS) return
+    const nextTargets = extractRelayMentions(settled.text, discussion.members, member.id)
+      .filter((candidate) => !this.pendingOf(candidate.id))
+    if (nextTargets.length === 0) return
+    const nextHop = sw.relayCount + 1
+    this.setWarroomState(discussion.id, { relayCount: nextHop })
+    this.notice(discussion.id, 0, `⚡ ${member.name} → ${nextTargets.map((t) => `@${t.name}`).join(' ')} 自主接力（${nextHop}/${MAX_WARROOM_RELAYS}）`)
+    this.followUp(discussion.id, () => this.dispatchReplies(this.get(discussion.id), publicPost(settled), nextTargets))
   }
 
   private async resolveAttachments(input: DiscussionAttachmentInput): Promise<PostAttachments> {
@@ -1020,13 +1135,18 @@ export class DiscussionService {
   private describe(row: Record<string, unknown>): Discussion {
     const id = String(row.id)
     const rows = this.db.prepare(`${MEMBER_SELECT} WHERE discussion_id = ? ORDER BY position`).all(id)
-    const member = ({ removedAt: _removedAt, ...fields }: Record<string, unknown>) => ({ ...fields, status: this.statusOf(String(fields.id), this.conversation(String(fields.conversationId))) })
+    const member = ({ removedAt: _removedAt, ...fields }: Record<string, unknown>) => {
+      const memberId = String(fields.id)
+      const status = this.statusOf(memberId, this.conversation(String(fields.conversationId)))
+      return { ...fields, status, activity: status === 'working' ? (this.activities.get(memberId) ?? null) : null }
+    }
     const members = rows.filter((row) => row.removedAt === null).map(member)
-    const formerMembers = rows.filter((row) => row.removedAt !== null).map((row) => ({ ...member(row), status: 'idle' }))
+    const formerMembers = rows.filter((row) => row.removedAt !== null).map((row) => ({ ...member(row), status: 'idle', activity: null }))
     const opening = this.db.prepare('SELECT id, attachments FROM discussion_posts WHERE discussion_id = ? AND initial = 1').get(id)
     const openingAttachments = opening ? { postId: opening.id, ...JSON.parse(String(opening.attachments)) } : undefined
+    const sw = this.warroomState(id)
     return Discussion.parse({ ...row, ...(openingAttachments ? { openingAttachments } : {}), requirements: row.requirements ?? DEFAULT_DISCUSSION_REQUIREMENTS,
-      projectPaths: JSON.parse(String(row.projectPaths)), anonymous: Boolean(row.anonymous), members, formerMembers })
+      projectPaths: JSON.parse(String(row.projectPaths)), anonymous: Boolean(row.anonymous), autoRelay: sw.autoRelay, relayCount: sw.relayCount, members, formerMembers })
   }
 
   private write(id: string, values: Record<string, SQLInputValue>): void {

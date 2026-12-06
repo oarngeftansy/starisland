@@ -56,6 +56,10 @@ export function interruptDiscussionMember(id: string, memberId: string): Promise
   return perform((rpc) => rpc.call('discussions.interruptMember', { id, memberId }))
 }
 
+export function setDiscussionAutoRelay(id: string, autoRelay: boolean): Promise<Discussion | null> {
+  return perform((rpc) => rpc.call('discussions.setAutoRelay', { id, autoRelay }))
+}
+
 export function setDiscussionMemberModel(id: string, memberId: string, model: string, effort?: string): Promise<Discussion | null> {
   return perform((rpc) => rpc.call('discussions.setMemberModel', { id, memberId, model, ...(effort ? { effort } : {}) }))
 }
@@ -158,9 +162,9 @@ export const MEMBER_STATUS_LABEL: Record<DiscussionMemberStatus, string> = local
 export function discussionProgress(discussion: Pick<Discussion, 'state' | 'step' | 'round' | 'lastRound' | 'topicStart'> & { format?: DiscussionFormat; members?: readonly Pick<Discussion['members'][number], 'name' | 'status'>[] }): string {
   if (isWarRoom(discussion.format)) {
     const working = (discussion.members ?? []).filter((member) => member.status !== 'idle')
-    if (working.length === 1) return `${working[0]!.name} 正在执行…`
-    if (working.length > 1) return `${working.length} 位成员正在并行执行…`
-    return '敏捷作战群 · 全员待命'
+    if (working.length === 1) return `${working[0]!.name} 执行中`
+    if (working.length > 1) return `${working.length} 人并行中`
+    return 'Swarm 待命'
   }
   if (discussion.format === 'review') return reviewProgress(discussion)
   if (discussion.format === 'research') return researchProgress(discussion)

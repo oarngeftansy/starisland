@@ -4,7 +4,7 @@ import { useChatTypeface } from '../chat-typeface'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { checkDiscussionAction, checkDiscussionMention, checkEditDiscussionProjects, checkNewDiscussionTopic, checkRemoveDiscussionMember, currentTopic, isWarRoom, MAX_DETAILS_LENGTH, memberLetter, researchRound, researchSteps, reviewRound, reviewSteps, stepwise, type ReviewStep, type Discussion, type DiscussionAction, type DiscussionMember, type DiscussionPost } from '@antumi/protocol'
 import { openDiscussionDraft, openDiscussionDraftWith, openOverview, perform, selectDiscussion, selectTask, setGitLocation, toggleBrowserPanel, toggleFilesPanel, toggleGitPanel, toggleTerminalPanel, useCore, useDiscussionFormatsSupported, useDiscussionMembersSupported, useDiscussionProjectsSupported, useDiscussionTopicsSupported } from '../core-store'
-import { archiveDiscussion, controlDiscussion, discussionProgress, EVERYONE, interruptDiscussionMember, loadDiscussionPosts, newDiscussionTopic, removeDiscussionMember, setDiscussionMemberModel, setDiscussionProjects, MEMBER_STATUS_LABEL, mentionedMembers, postToDiscussion, renameDiscussion, useDiscussionPosts } from '../discussions'
+import { archiveDiscussion, controlDiscussion, discussionProgress, EVERYONE, interruptDiscussionMember, loadDiscussionPosts, newDiscussionTopic, removeDiscussionMember, setDiscussionAutoRelay, setDiscussionMemberModel, setDiscussionProjects, MEMBER_STATUS_LABEL, mentionedMembers, postToDiscussion, renameDiscussion, useDiscussionPosts } from '../discussions'
 import { resolveModel, useAgentCatalog } from '../agent-models'
 import { providerFor } from '../model-provider-choice'
 import { agentLabel, messageTime, reasonText } from '../labels'
@@ -139,39 +139,52 @@ function MemberChip({ discussionId, member, chair, warroom, seat, onMention, onI
   leaveBlocker: string | null
   onLeave: (() => void) | null
 }) {
-  const status = warroom
-    ? (member.status === 'working' ? '执行中' : member.status === 'awaiting' ? '待确认' : '待命')
-    : MEMBER_STATUS_LABEL[member.status]
+  if (warroom) {
+    return (
+      <li className="warroom-member-pill" data-status={member.status} data-chair={chair || undefined}>
+        <button
+          type="button"
+          className="warroom-member-main"
+          data-tooltip={member.activity ? `${member.name}：${member.activity}（点击 @，右键看过程）` : `点击 @${member.name}${chair ? '（主理人）' : ''}，右键查看工具过程`}
+          onClick={() => { if (onMention) onMention() }}
+          onContextMenu={(event) => { event.preventDefault(); void openMember(member) }}
+        >
+          <span className="warroom-member-icon"><AgentIcon agent={member.agent} /></span>
+          <span className="warroom-member-name">{member.name}</span>
+          {member.status === 'working' && <Spinner />}
+          {member.status === 'awaiting' && <span className="warroom-member-dot" />}
+        </button>
+        {member.status !== 'idle' && onInterrupt ? (
+          <button type="button" className="warroom-member-action warroom-member-stop" aria-label={`停止 ${member.name}`} data-tooltip={`停止 ${member.name}`} onClick={onInterrupt}>
+            <StopIcon />
+          </button>
+        ) : (
+          <span className="warroom-member-hover-tools">
+            <MemberModelButton discussionId={discussionId} member={member} disabled={member.status !== 'idle'} />
+            <button type="button" className="warroom-member-action" aria-label={`查看 ${member.name} 过程`} data-tooltip="查看工具调用过程" onClick={() => void openMember(member)}>⋯</button>
+          </span>
+        )}
+      </li>
+    )
+  }
+  const status = MEMBER_STATUS_LABEL[member.status]
   return (
-    <li className="discussion-member" data-status={member.status} data-warroom={warroom || undefined}>
+    <li className="discussion-member" data-status={member.status}>
       <button
         type="button"
         className="discussion-member-open"
-        data-tooltip={warroom ? `点击 @${member.name}，右键或点右侧图标查看详细工具流` : t('DiscussionView.clickToViewToolCallsAndApprovalRequests', { value1: member.role ? t('DiscussionView.position', { value1: member.role }) : '' })}
-        onClick={() => { if (warroom && onMention) onMention(); else void openMember(member) }}
+        data-tooltip={t('DiscussionView.clickToViewToolCallsAndApprovalRequests', { value1: member.role ? t('DiscussionView.position', { value1: member.role }) : '' })}
+        onClick={() => void openMember(member)}
       >
         <span className="discussion-member-mark"><AgentIcon agent={member.agent} /></span>
         <span className="discussion-member-name">{member.name}</span>
-        {warroom
-          ? (chair && <span className="discussion-member-chair" data-seat="lead">主理</span>)
-          : (seat ? <span className="discussion-member-chair" data-seat={chair ? 'lead' : undefined}>{seat}</span> : chair && <span className="discussion-member-chair">{t('DiscussionView.chair')}</span>)}
+        {seat ? <span className="discussion-member-chair" data-seat={chair ? 'lead' : undefined}>{seat}</span> : chair && <span className="discussion-member-chair">{t('DiscussionView.chair')}</span>}
         <span className="discussion-member-status">
           {member.status === 'working' && <Spinner />}
           {status}
         </span>
       </button>
-      {warroom && <MemberModelButton discussionId={discussionId} member={member} disabled={member.status !== 'idle'} />}
-      {warroom && (
-        <button type="button" className="icon-button discussion-member-mention" aria-label={`查看 ${member.name} 执行明细`} data-tooltip="查看底层工具调用与思考过程" onClick={() => void openMember(member)}>
-          过程
-        </button>
-      )}
-      {warroom && member.status !== 'idle' && onInterrupt && (
-        <button type="button" className="icon-button warroom-member-stop" aria-label={`停止 ${member.name}`} data-tooltip={`立即停止 ${member.name}`} onClick={onInterrupt}>
-          <StopIcon />
-        </button>
-      )}
-      {!warroom && onMention && <button type="button" className="icon-button discussion-member-mention" aria-label={`@${member.name}`} data-tooltip={t('DiscussionView.askOnlyThem')} onClick={onMention}>@</button>}
+      {onMention && <button type="button" className="icon-button discussion-member-mention" aria-label={`@${member.name}`} data-tooltip={t('DiscussionView.askOnlyThem')} onClick={onMention}>@</button>}
       {onLeave && (
         <button
           type="button"
@@ -254,6 +267,14 @@ function PendingPost({ member }: { member: DiscussionMember | undefined }) {
   if (member?.status === 'awaiting') {
     return <span className="discussion-typing">{t('DiscussionView.awaitingBelow')}</span>
   }
+  if (member?.activity) {
+    return (
+      <span className="warroom-live-activity" role="status">
+        <Spinner />
+        <span>{member.activity}</span>
+      </span>
+    )
+  }
   return <span className="discussion-typing" role="status">{tr('DiscussionView.thinking', { value1: <i />, value2: <i />, value3: <i /> })}</span>
 }
 
@@ -297,7 +318,24 @@ function Post({ post, discussion, topic, question }: { post: DiscussionPost; dis
                 {post.stage === 'review' && post.verdict && <ReviewVerdict verdict={post.verdict} />}
               </>
             )}
-            {post.kind === 'reply' && post.state === 'done' && post.text.trim() && (
+            {post.changedFiles && post.changedFiles.length > 0 && (
+              <div className="warroom-diff-bar">
+                <button
+                  type="button"
+                  className="warroom-diff-pill"
+                  title={post.changedFiles.join('\n')}
+                  onClick={() => {
+                    const primary = discussion.projectPaths[0]
+                    if (primary) setGitLocation(primary, primary)
+                    if (!useCore.getState().gitPanelOpen) toggleGitPanel()
+                  }}
+                >
+                  <GitIcon />
+                  <span>工作区 {post.changedFiles.length} 个文件有改动 · 查看 Diff</span>
+                </button>
+              </div>
+            )}
+            {!isWarRoom(discussion.format) && post.kind === 'reply' && post.state === 'done' && post.text.trim() && (
               <div className="discussion-reply-foot">
                 <button type="button" className="link-button" onClick={() => void taskFromReply(discussion, member, question, post)}>{t('DiscussionView.createTaskFromAnswer')}</button>
               </div>
@@ -639,19 +677,40 @@ export function DiscussionView({ id }: { id: string }) {
           {renaming
             ? <TitleEditor title={discussion.title} label={t('DiscussionView.groupChatTitle')} onSave={(title) => void renameDiscussion(id, title)} onDone={() => setRenaming(false)} />
             : <button type="button" className="terminal-view-title conversation-title" title={t('ConversationView.clickToRename', { value1: discussion.title })} onClick={() => setRenaming(true)}>{discussion.title}</button>}
-          <span className="muted">（{discussion.members.length}）</span>
-          {warroom ? <span className="discussion-format warroom-badge">⚡ 作战群</span> : steps && <span className="discussion-format">{research ? t('discussionFormats.research') : t('discussionFormats.review')}</span>}
-          <span className="muted">{discussionProgress(discussion)}</span>
-          {!projectsEditable && discussion.projectPaths.length > 0 && <span className="muted" title={discussion.projectPaths.join('\n')}>{projectNames(discussion.projectPaths)}</span>}
+          {!warroom && <span className="muted">（{discussion.members.length}）</span>}
+          {warroom ? (
+            <>
+              {discussion.projectPaths.length > 0 && <span className="warroom-project-tag" title={discussion.projectPaths.join('\n')}>{projectNames(discussion.projectPaths)}</span>}
+              {(discussion.relayCount ?? 0) > 0 && <span className="warroom-relay-count">接力 {discussion.relayCount}/6</span>}
+            </>
+          ) : (
+            <>
+              {steps && <span className="discussion-format">{research ? t('discussionFormats.research') : t('discussionFormats.review')}</span>}
+              <span className="muted">{discussionProgress(discussion)}</span>
+              {!projectsEditable && discussion.projectPaths.length > 0 && <span className="muted" title={discussion.projectPaths.join('\n')}>{projectNames(discussion.projectPaths)}</span>}
+            </>
+          )}
           {discussion.anonymous && <span className="muted">{t('DiscussionView.anonymousPeerReview')}</span>}
           {archived && <span className="archived-tag">{t('ConversationList.archived')}</span>}
         </div>
         <div className="toolbar">
+          {warroom && !archived && (
+            <button
+              type="button"
+              className="warroom-relay-toggle"
+              data-on={discussion.autoRelay !== false || undefined}
+              data-tooltip={discussion.autoRelay !== false ? 'Swarm 自主接力已开启：成员回复中的 @队友 会自动唤醒下一位开工（点击关闭）' : 'Swarm 自主接力已关闭：仅由你手动 @ 触发成员（点击开启）'}
+              onClick={() => void setDiscussionAutoRelay(id, discussion.autoRelay === false)}
+            >
+              <span className="warroom-relay-dot" />
+              <span>自动接力</span>
+            </button>
+          )}
           {warroom && (
             <div className="warroom-dock-toggles" role="group" aria-label="右侧验货抽屉">
-              <button type="button" className="tool-button" data-active={filesOpen || undefined} data-tooltip="文件浏览与编辑" onClick={toggleFilesPanel}><FilesIcon /></button>
-              <button type="button" className="tool-button" data-active={gitOpen || undefined} data-tooltip="查看 Git Diff 改动" onClick={openWarRoomGit}><GitIcon /></button>
-              <button type="button" className="tool-button" data-active={browserOpen || undefined} data-tooltip="内置预览浏览器" onClick={toggleBrowserPanel}><GlobeIcon /></button>
+              <button type="button" className="tool-button" data-active={filesOpen || undefined} data-tooltip="文件" onClick={toggleFilesPanel}><FilesIcon /></button>
+              <button type="button" className="tool-button" data-active={gitOpen || undefined} data-tooltip="Git Diff" onClick={openWarRoomGit}><GitIcon /></button>
+              <button type="button" className="tool-button" data-active={browserOpen || undefined} data-tooltip="预览浏览器" onClick={toggleBrowserPanel}><GlobeIcon /></button>
               <button type="button" className="tool-button" data-active={terminalOpen || undefined} data-tooltip="终端" onClick={toggleTerminalPanel}><TerminalIcon /></button>
             </div>
           )}
@@ -659,7 +718,7 @@ export function DiscussionView({ id }: { id: string }) {
             <button key={action} type="button" className="button discussion-action" data-tooltip={hint} disabled={busy} onClick={() => void act(action)}>
               {action === 'resume' && <PlayIcon />}
               {action === 'stop' && <StopIcon />}
-              {warroom && action === 'stop' ? '全部停止' : label}
+              {warroom && action === 'stop' ? '急停' : label}
             </button>
           ))}
           {!warroom && <button type="button" className="button discussion-action" data-tooltip={t('DiscussionView.startAnotherGroupChatWithTheseMembersProjects')} onClick={() => openDiscussionDraft(discussion)}>{t('DiscussionView.newGroupWithSameMembers')}</button>}
@@ -670,7 +729,7 @@ export function DiscussionView({ id }: { id: string }) {
       <div className="terminal-body">
         <div ref={view} className="chat-view discussion-body" data-width={width} {...typeface}>
           <ChatFind key={id} state={find} scope={view} container={list} onOpen={findOpened} />
-          <ul className="discussion-members" aria-label={t('DiscussionDraft.members')}>
+          <ul className={warroom ? 'warroom-members' : 'discussion-members'} aria-label={t('DiscussionDraft.members')}>
             {discussion.members.map((member) => {
               const blocked = checkRemoveDiscussionMember(discussion, member.id)
               return (
@@ -689,7 +748,7 @@ export function DiscussionView({ id }: { id: string }) {
               )
             })}
             {membersEditable && <AddMemberButton discussion={discussion} />}
-            {projectsEditable && (
+            {!warroom && projectsEditable && (
               <li className="discussion-projects" data-tooltip={projectsBlocked ? t('DiscussionView.waitUntilThisRoundEndsToChangeProjects') : t('DiscussionView.theFirstProjectIsFixedOtherProjectsCan')} data-tooltip-align="start">
                 <ProjectPicker
                   projects={discussion.projectPaths.map((path) => ({ path, worktreePath: null }))}
@@ -721,32 +780,6 @@ export function DiscussionView({ id }: { id: string }) {
           <div className="chat-dock">
             {!archived && <DiscussionRequests discussion={discussion} />}
             {archived && <ArchivedBar what={t('DiscussionView.groupChat_910')} onRestore={() => archiveDiscussion(id, false)} />}
-            {warroom && !archived && (
-              <div className="warroom-mention-bar" aria-label="快捷点名">
-                <span className="warroom-mention-hint muted">快捷 @：</span>
-                {discussion.members.map((member) => (
-                  <button
-                    key={member.id}
-                    type="button"
-                    className="warroom-mention-pill"
-                    data-working={member.status !== 'idle' || undefined}
-                    onClick={() => mention(member)}
-                  >
-                    @{member.name}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="warroom-mention-pill"
-                  onClick={() => {
-                    setText((current) => (current.includes(`@${EVERYONE}`) ? current : `@${EVERYONE} ${current}`))
-                    input.current?.focus()
-                  }}
-                >
-                  @{EVERYONE}
-                </button>
-              </div>
-            )}
             <div className="chat-input-card" data-working={busy || undefined} hidden={archived} {...attachments.handlers}>
               {mentionMenu.menu}
               {attachments.preview}

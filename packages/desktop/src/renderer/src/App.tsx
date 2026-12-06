@@ -5,7 +5,7 @@ import { conversationDraftKey, openDiscussionDraft, selectDiscussion, selectTask
 import { loadDiscussionPosts, quickCreateWarRoom } from './discussions'
 import { useInstalledAgents } from './installed-agents'
 import { canPickFolder, pickFolder } from './desktop-bridge'
-import { ChevronDownIcon, GroupChatIcon } from './components/icons'
+import { ChevronDownIcon, PlusIcon, SlidersIcon } from './components/icons'
 import { NewTaskDialog } from './components/NewTaskDialog'
 import { SettingsPage } from './components/SettingsPage'
 import { SourceInboxView } from './components/SourceInboxView'
@@ -191,19 +191,20 @@ export function App() {
                     type="button"
                     className="warroom-quick-launch"
                     disabled={creatingWarRoom}
-                    data-tooltip="选一个本地文件夹，1 秒拉满五部全员开启全权限敏捷作战群"
+                    data-tooltip="选一个项目目录，1 秒拉起五部全权限 Swarm 作战群"
                     onClick={() => void launchQuickWarRoom()}
                   >
-                    <GroupChatIcon />
-                    <span>{creatingWarRoom ? '正在开群…' : '⚡ 新建项目作战群'}</span>
+                    <PlusIcon />
+                    <span>{creatingWarRoom ? '正在创建…' : '新建作战群'}</span>
                   </button>
                   <button
                     type="button"
                     className="warroom-quick-custom"
-                    data-tooltip="自定义群成员、模型或切换为圆桌/评审/调研模式"
+                    aria-label="自定义群聊与模式"
+                    data-tooltip="自定义成员、模型或切换为圆桌/评审/调研"
                     onClick={() => openDiscussionDraft()}
                   >
-                    自定义
+                    <SlidersIcon />
                   </button>
                 </div>
               )}
@@ -211,7 +212,7 @@ export function App() {
               <BackendLocationNotice />
               <ConversationList />
               {!menuCollapsed && (
-                <section className="sidebar-tools-drawer" data-open={toolsExpanded || undefined} aria-label="高级工程工具">
+                <section className="sidebar-tools-drawer" data-open={toolsExpanded || undefined} aria-label="工程工具">
                   <button
                     type="button"
                     className="sidebar-tools-toggle"
@@ -219,7 +220,7 @@ export function App() {
                     onClick={() => setToolsExpanded((open) => !open)}
                   >
                     <ChevronDownIcon />
-                    <span>高级工程工具（看板 / 智能体 / 定时）</span>
+                    <span>工程工具</span>
                   </button>
                   {toolsExpanded && (
                     <div className="sidebar-tools-body">

@@ -1355,6 +1355,7 @@ export function createRpcHandlers(
     'discussions.addMember': ({ id, member }) => discussions.addMember(id, member),
     'discussions.removeMember': ({ id, memberId }) => discussions.removeMember(id, memberId),
     'discussions.interruptMember': ({ id, memberId }) => discussions.interruptMember(id, memberId),
+    'discussions.setAutoRelay': ({ id, autoRelay }) => discussions.setAutoRelay(id, autoRelay),
     'discussions.setMemberModel': ({ id, memberId, model, effort }) => discussions.setMemberModel(id, memberId, model, effort),
     'discussions.setProjects': ({ id, projectPaths }) => discussions.setProjects(id, projectPaths),
     'discussions.setPinned': ({ id, pinned }) => discussions.setPinned(id, pinned),

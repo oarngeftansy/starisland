@@ -323,14 +323,17 @@ export function warroomPrompt(
   const teammates = discussion.members.filter((each) => each.id !== member.id)
   const requirements = (discussion.requirements ?? '').trim()
   const isChair = member.id === discussion.chairId
+  const relayNote = discussion.autoRelay !== false
+    ? '- **Swarm 自主接力已开启**：如果你需要某位队友接手或并行处理某块工作，直接在回复里写 `@队友名` 并交代清楚具体任务与验收点，系统会自动唤醒该队友立即开工！如果整个需求已经闭环可以向制作人交差，请**不要**在回复里 `@` 任何队友（避免多余接力）。'
+    : '- 如需其他队友配合，可在回复中标注 `@队友名` 提示制作人点名交接。'
   const intro = first ? [
-    '你正在 Starisland「敏捷作战群」里和制作人及其他专家实时协作。',
-    '这是一个**全权限实干工作群**（不是只读讨论）：你拥有当前项目目录的完整读写、命令执行、浏览器与预览权限，需要动手改代码、跑测试、生图或出预览时直接执行并验证，不要推脱或纸上谈兵。',
+    '你正在 Starisland「Swarm 敏捷作战群」里和制作人及其他专家在共享消息板上实时协作。',
+    '这是一个**全权限实干蜂群**（不是只读讨论）：你拥有当前项目目录的完整读写、命令执行、浏览器与预览权限，需要动手改代码、跑测试、生图或出预览时直接执行并验证，不要推脱或纸上谈兵。',
     '',
     '## 你的角色',
-    `名字：「${member.name}」${isChair ? '（群主理人）' : ''}` + (member.role ? `\n职责：${member.role}` : ''),
+    `名字：「${member.name}」${isChair ? '（群主理人 / Swarm Coordinator）' : ''}` + (member.role ? `\n职责：${member.role}` : ''),
     '',
-    '## 群内其他队友',
+    '## 群内其他队友（可用 @名字 直接接力呼叫）',
     ...(teammates.length ? teammates.map((each) => describe(discussion, each)) : ['（无）']),
     '',
     '## 当前项目目录',
@@ -338,15 +341,18 @@ export function warroomPrompt(
     ...(requirements ? ['', '## 频道协作约定', requirements] : []),
     ''
   ] : projectsNow(discussion)
+  const triggerHeading = ask.memberId === null
+    ? '## 制作人发来的最新消息'
+    : `## 队友「${speakerName(discussion, ask.memberId)}」在群里 @ 你接力`
   return [
     ...intro,
     ...(others.length > 0 ? ['## 群里最新动态（上次以来其他人的发言与结果）', '', ...since(discussion, others), ''] : []),
-    '## 制作人发来的最新消息',
+    triggerHeading,
     ask.text,
     '',
-    '## 回复要求',
+    '## 回复与接力规则',
     '- 直接按你的角色完成任务或回应问题；涉及改动时直接落盘并完成验证。',
-    '- 汇报精炼直给：先说结果和改动文件，再补关键验证或下一步；如需其他队友配合，可在文末用 `@队友名` 标明建议谁接手。',
-    '- 不要套用圆桌模板，不要写「立场：维持」。'
+    '- 汇报精炼直给：先说结论、改动文件和验证结果；不要套用圆桌模板，不要写「立场：维持」。',
+    relayNote
   ].filter((line, index, lines) => line !== '' || lines[index - 1] !== '').join('\n')
 }

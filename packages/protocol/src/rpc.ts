@@ -1177,6 +1177,7 @@ export const rpcMethods = {
   'discussions.addMember': { params: DiscussionRef.extend({ member: DiscussionMemberFields }), result: Discussion },
   'discussions.removeMember': { params: DiscussionRef.extend({ memberId: z.string().uuid() }), result: Discussion },
   'discussions.interruptMember': { params: DiscussionRef.extend({ memberId: z.string().uuid() }), result: Discussion },
+  'discussions.setAutoRelay': { params: DiscussionRef.extend({ autoRelay: z.boolean() }), result: Discussion },
   'discussions.setMemberModel': {
     params: DiscussionRef.extend({ memberId: z.string().uuid(), model: z.string().trim().min(1).max(200), effort: z.string().trim().min(1).max(200).optional() }),
     result: Discussion

@@ -90,6 +90,8 @@ export const DiscussionMember = DiscussionMemberFields.extend({
   effort: z.string().nullable(),
   role: z.string(),
   status: DiscussionMemberStatus.catch('idle'),
+  // Live one-line tool/action summary while working (e.g. "正在编辑 server.py"), omitted when idle.
+  activity: z.string().nullable().optional(),
   // Its place in the order members joined, never given again, so its letter (A, B…) stays when one
   // before it leaves. Older cores leave it out: the place in the list stands in.
   position: z.number().int().nonnegative().optional()
@@ -140,6 +142,10 @@ export const Discussion = z.object({
   // When the user put it away: out of the list and read-only until taken out again. Older cores
   // leave it out.
   archivedAt: z.number().nullable().default(null),
+  // War-room Swarm mode: whether @mentions inside an agent's reply automatically wake teammates,
+  // and how many hops have fired since the user's last message.
+  autoRelay: z.boolean().optional(),
+  relayCount: z.number().int().nonnegative().optional(),
   createdAt: z.number(),
   updatedAt: z.number()
 })
@@ -161,6 +167,8 @@ export const DiscussionPost = z.object({
   text: z.string(),
   images: z.array(ChatImage).optional(),
   files: z.array(DiscussionTextFile).optional(),
+  // Workspace files touched when this war-room turn finished (relative paths from git status).
+  changedFiles: z.array(z.string()).optional(),
   // The members a user's post names, who alone answer it.
   mentions: z.array(z.string().uuid()),
   // A user's post that moves the group on to a new topic, discussed from its own first round.
