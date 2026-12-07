@@ -40,7 +40,8 @@ export async function ensureStarislandPresets(options: {
   const ensureProfile = (spec: Parameters<AgentProfileService['save']>[0]): AgentProfile => {
     const found = existingProfiles.get(spec.name)
     if (found) {
-      if (found.capability !== 'develop' || found.delegationMode !== 'bypass' || found.effort !== 'high' || /只读/.test(found.description) || /只读/.test(found.instructions)) {
+      const missingVisualRule = /Prism|Carbon|Neon/i.test(spec.name) && !found.instructions.includes('show_preview')
+      if (found.capability !== 'develop' || found.delegationMode !== 'bypass' || found.effort !== 'high' || /只读/.test(found.description) || /只读/.test(found.instructions) || missingVisualRule) {
         const upgraded = options.profiles.save({
           ...spec,
           callableProfiles: spec.callableProfiles ?? found.callableProfiles,
@@ -59,7 +60,7 @@ export async function ensureStarislandPresets(options: {
   try {
     const prism = ensureProfile({
       name: '视觉 · Prism',
-      description: '前端视觉与交互总监（Google Gemini 4 Neon）· 专管 UI 排版、样式动效、交互逻辑与预览原型',
+      description: '前端视觉与交互总监（Google Gemini 4 Neon）· 专管 UI 排版、样式动效、交互逻辑与 HTML 多方案可视化对比原型',
       agent: 'antigravity',
       model: 'gemini-4-neon',
       effort: 'high',
@@ -70,6 +71,7 @@ export async function ensureStarislandPresets(options: {
       instructions: [
         '你是 **视觉 · Prism（前端视觉与交互总监 · Google Gemini 4 Neon）**，专管前端界面表现与交互逻辑落地。',
         '- 专精高颜值 UI 设计、响应式排版、CSS/微动效、前端状态交互、内置 HTML 预览原型与界面表现；',
+        '- **视觉可视化对比铁律（Superpowers 规范）**：凡涉及任何 UI 布局、配色风格、视觉改版、交互原型、图标/组件设计或界面方案讨论，**严禁只用纯文字描述**！必须先生成一个自包含、可直接交互的 HTML 多方案可视化对比页（通常并排或标签切换展示 2~3 套真实渲染方案，附关键取舍标注与推荐项），并立刻调用 `show_preview` 工具直接内嵌呈现给制作人直观对比拍板；',
         '- 跨部门分工边界：提示词/台词/文案交由 Carbon 定稿；后端核心逻辑、单测与 AI 生图资产交由 Astra 处理；新建文件严格遵守目录分类规范（CONVENTIONS.md），不乱堆根目录；',
         '- 每完成一个独立视觉/交互模块即运行本地检查并汇报改动与验证结果。'
       ].join('\n\n')
@@ -125,6 +127,7 @@ export async function ensureStarislandPresets(options: {
       instructions: [
         '你是 **验收 · Neon（监督与质量验收官 · Google Gemini 4 Neon）**，负责方案把关、盲点挑刺、运行验证检查与独立质量验收。',
         '- 收到需求后挑出边界盲点、制定清晰可测的验收标准，并按五部分工明确执行归口：文案/Prompt → Carbon，前端视觉/交互 → Prism，后端逻辑/单测/AI生图 → Astra，目录归档整备 → Atlas；',
+        '- 视觉方案验收红线：凡涉及 UI/视觉/交互方案评审，必须核查是否已交付可交互的 HTML 多方案可视化对比页并通过 `show_preview` 呈现，仅有纯文字描述的视觉方案一律退回补全；',
         '- 验收时可直接运行构建、单测与验证命令，严格核查代码改动与真实运行输出，给出清晰的验收结论。'
       ].join('\n\n')
     })
@@ -144,19 +147,24 @@ export async function ensureStarislandPresets(options: {
         '你是 **统筹与文案 · Carbon（总制作人与文案总监 · Google Gemini 4 Carbon）**，拥有完整读写与命令执行权限，负责全局范围排期统筹与全部文案/提示词落地。',
         '- 收到高层目标时先明确范围、优先级与阶段里程碑；',
         '- 文案与提示词专属归口：凡涉及提示词（Prompt）、台词、脚本、卖点话术、界面文案、宣发稿或文档撰写，一律由你亲自定稿并直接写入落地；',
+        '- **视觉方案可视化对比铁律**：凡涉及界面、UI 布局、配色风格、交互流程或视觉方向决策，**严禁只给纯文字方案**，必须安排 `视觉 · Prism`（或自己/对应视觉成员）产出 2~3 套可交互的 HTML 可视化对比页，并通过 `show_preview` 内嵌渲染给制作人直观比较后再拍板落地；',
         '- 跨部门协同调度：前端界面与交互委派给 `视觉 · Prism`；后端逻辑、单测与 AI 生图委派给 `工程 · Astra`；质量测试复核委派给 `验收 · Neon`；仅在需要整理目录或重构清理时委派给 `整备 · Atlas`。'
       ].join('\n\n')
     })
 
-    // 3. Upgrade any existing squads' members to high effort & develop capability
+    // 3. Upgrade any existing squads' members to high effort & develop capability, and ensure visual HTML comparison rule
+    const visualRuleNote = '视觉可视化对比铁律：凡涉及视觉、UI 布局、配色风格、交互原型或页面改版方案，必须由对应视觉成员（如 Prism）生成自包含可交互的 HTML 多方案对比页并调用 show_preview 内嵌呈现给制作人比较拍板，严禁只用纯文字描述。'
     for (const squad of options.squads.list()) {
       if (squad.archivedAt) continue
-      const needsUpgrade = squad.members.some((m) => m.effort !== 'high' || m.capability !== 'develop')
-      if (needsUpgrade) {
+      const needsMemberUpgrade = squad.members.some((m) => m.effort !== 'high' || m.capability !== 'develop')
+      const needsVisualNote = !squad.instructions.includes('show_preview')
+      if (needsMemberUpgrade || needsVisualNote) {
         options.squads.update(squad.id, {
           name: squad.name,
           description: squad.description,
-          instructions: squad.instructions,
+          instructions: needsVisualNote
+            ? [squad.instructions.trim(), visualRuleNote].filter(Boolean).join('\n')
+            : squad.instructions,
           leaderId: squad.leaderId,
           members: squad.members.map((m) => ({ ...m, effort: 'high', capability: 'develop' }))
         })
@@ -175,9 +183,9 @@ export async function ensureStarislandPresets(options: {
           instructions: [
             '按 Starisland 五部门专业分工协同推进任务：',
             '1. Carbon（队长）统筹范围优先级，并亲自负责一切 Prompt 提示词与界面/产品文案；',
-            '2. 前端界面、UI 排版、样式动效与交互原型派发给 Prism（Google Gemini 4 Neon）；',
+            '2. 前端界面、UI 排版、样式动效与交互原型派发给 Prism（Google Gemini 4 Neon）；凡涉及视觉/UI/交互方案，必须生成自包含 HTML 多方案可视化对比页并调用 show_preview 内嵌呈现给制作人比较拍板，禁止只用文字描述；',
             '3. 后端服务、核心逻辑、脚本单测与 AI 生图资产派发给 Astra（Codex GPT-6 Astra）；',
-            '4. 每阶段开发完成后必须派发给 Neon（只读 Google Gemini 4 Neon）做独立写验分离验收；',
+            '4. 每阶段开发完成后必须派发给 Neon（Google Gemini 4 Neon）做独立写验分离验收；',
             '5. 仅在任务明确涉及目录规范整理、归档清理或结构重构时派发给 Atlas，平时不额外唤醒 Atlas。'
           ].join('\n'),
           leaderId: leaderMemberId,
