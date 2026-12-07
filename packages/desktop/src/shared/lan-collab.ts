@@ -3,6 +3,13 @@ import { z } from 'zod'
 export const LanCollabAccess = z.enum(['collaborate', 'readonly'])
 export type LanCollabAccess = z.infer<typeof LanCollabAccess>
 
+export const LanFocusTarget = z.object({
+  kind: z.enum(['task', 'conversation', 'discussion']),
+  id: z.string(),
+  title: z.string().max(120)
+})
+export type LanFocusTarget = z.infer<typeof LanFocusTarget>
+
 export const LanCollaborator = z.object({
   id: z.string(),
   name: z.string(),
@@ -13,20 +20,42 @@ export const LanCollaborator = z.object({
 })
 export type LanCollaborator = z.infer<typeof LanCollaborator>
 
+export const LanDiscoveredPeer = z.object({
+  hostId: z.string(),
+  hostName: z.string(),
+  ip: z.string(),
+  port: z.number().int(),
+  collaboratorCount: z.number().int().nonnegative(),
+  access: LanCollabAccess,
+  lastSeenAt: z.number()
+})
+export type LanDiscoveredPeer = z.infer<typeof LanDiscoveredPeer>
+
+export const LanRecentHost = z.object({
+  hostPort: z.string(),
+  hostName: z.string(),
+  pin: z.string(),
+  lastConnectedAt: z.number()
+})
+export type LanRecentHost = z.infer<typeof LanRecentHost>
+
 export const LanCollabUpdate = z.object({
   enabled: z.boolean().optional(),
   port: z.number().int().min(1024).max(65535).optional(),
   pin: z.string().min(4).max(32).optional(),
   access: LanCollabAccess.optional(),
   tagSenderName: z.boolean().optional(),
-  regeneratePin: z.boolean().optional()
+  regeneratePin: z.boolean().optional(),
+  preferredIp: z.string().nullable().optional(),
+  roomName: z.string().trim().min(1).max(32).optional()
 })
 export type LanCollabUpdate = z.infer<typeof LanCollabUpdate>
 
 export const LanCollabJoinRequest = z.object({
   invite: z.string().trim().min(1).max(1000),
   name: z.string().trim().min(1).max(24),
-  pin: z.string().trim().max(32).optional()
+  pin: z.string().trim().max(32).optional(),
+  hostName: z.string().trim().max(32).optional()
 })
 export type LanCollabJoinRequest = z.infer<typeof LanCollabJoinRequest>
 
@@ -35,6 +64,12 @@ export const LanCollabJoinResult = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(false), error: z.string() })
 ])
 export type LanCollabJoinResult = z.infer<typeof LanCollabJoinResult>
+
+export const LanFirewallResult = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), message: z.string() }),
+  z.object({ ok: z.literal(false), error: z.string() })
+])
+export type LanFirewallResult = z.infer<typeof LanFirewallResult>
 
 export const LanCollabStatus = z.object({
   enabled: z.boolean(),
@@ -50,7 +85,14 @@ export const LanCollabStatus = z.object({
   selfRole: z.enum(['host', 'collaborator']),
   selfName: z.string(),
   remoteHost: z.string().nullable().default(null),
-  savedNickname: z.string().default('')
+  savedNickname: z.string().default(''),
+  hostName: z.string().default(''),
+  preferredIp: z.string().nullable().default(null),
+  hostFocus: LanFocusTarget.nullable().default(null),
+  discoveredPeers: z.array(LanDiscoveredPeer).default([]),
+  recentHosts: z.array(LanRecentHost).default([]),
+  connectionState: z.enum(['connected', 'reconnecting', 'disconnected']).default('connected'),
+  disconnectReason: z.string().nullable().default(null)
 })
 export type LanCollabStatus = z.infer<typeof LanCollabStatus>
 
@@ -73,11 +115,9 @@ export function parseLanInviteLink(rawInput: string): ParsedLanInvite | null {
   const text = rawInput.trim()
   if (!text) return null
 
-  // Extract inline PIN hint if user pasted full message like "http://192.168.x.x:18800 （口令: 123456）"
   const inlinePinMatch = /(?:口令|PIN|pin|invite|密码)\s*[:：=]\s*([A-Za-z0-9_-]{4,32})/i.exec(text)
   const fallbackPin = inlinePinMatch?.[1] ?? null
 
-  // 1. Custom scheme: starisland://join?host=...&pin=... or starisland://ip:port?pin=...
   const customMatch = /(?:starisland|antumi-collab):\/\/([^\s"'<>]+)/i.exec(text)
   if (customMatch) {
     try {
@@ -100,7 +140,6 @@ export function parseLanInviteLink(rawInput: string): ParsedLanInvite | null {
     }
   }
 
-  // 2. HTTP(S) URL
   const httpMatch = /(https?:\/\/[^\s"'<>）)]+)/i.exec(text)
   if (httpMatch?.[1]) {
     try {
@@ -119,7 +158,6 @@ export function parseLanInviteLink(rawInput: string): ParsedLanInvite | null {
     }
   }
 
-  // 3. Bare host:port or IP
   const bareMatch = /\b((?:\d{1,3}\.){3}\d{1,3}|localhost|[a-zA-Z0-9.-]+)(?::(\d{2,5}))?\b/.exec(text)
   const bareHost = bareMatch?.[1]
   if (bareHost && (bareMatch[2] || /^\d+\.\d+\.\d+\.\d+$/.test(bareHost) || bareHost === 'localhost')) {

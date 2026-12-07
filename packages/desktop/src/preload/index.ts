@@ -206,6 +206,9 @@ contextBridge.exposeInMainWorld('antumi', {
   lanCollabKick: (id: string): Promise<unknown> => ipcRenderer.invoke('antumi:lan-collab-kick', id),
   lanCollabJoin: (payload: unknown): Promise<unknown> => ipcRenderer.invoke('antumi:lan-collab-join', payload),
   lanCollabLogout: (): Promise<unknown> => ipcRenderer.invoke('antumi:lan-collab-logout'),
+  lanCollabForgetRecent: (hostPort: string): Promise<unknown> => ipcRenderer.invoke('antumi:lan-collab-forget-recent', hostPort),
+  lanCollabSetFocus: (focus: unknown): void => ipcRenderer.send('antumi:lan-collab-focus', focus),
+  lanCollabAllowFirewall: (): Promise<unknown> => ipcRenderer.invoke('antumi:lan-collab-firewall'),
   onLanCollabChanged: (listener: (status: unknown) => void): (() => void) => {
     const handler = (_event: IpcRendererEvent, status: unknown) => listener(status)
     ipcRenderer.on('antumi:lan-collab-changed', handler)

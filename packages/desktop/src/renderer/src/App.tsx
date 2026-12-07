@@ -44,6 +44,7 @@ import { SetupGuide } from './components/SetupGuide'
 import { useFirstRunSetup } from './setup-controller'
 import { WindowBrand } from './components/WindowBrand'
 import { ErrorToast } from './components/ErrorToast'
+import { LanCollabBanner } from './components/LanCollabBanner'
 import { TaskLaunchDialog } from './components/TaskLaunchDialog'
 import { usePreferences } from './preferences'
 import { usePortPolling } from './port-state'
@@ -179,6 +180,7 @@ export function App() {
 
   return (
     <div className="app" data-framed={framed || undefined} style={{ '--sidebar-navigation-width': `${menuCollapsed ? COLLAPSED_NAVIGATION_WIDTH : 0}px` }}>
+      <LanCollabBanner />
       <main className="workspace" data-utility-maximized={maximizedUtility}>
         {settingsOpen ? (
           <SettingsPage />

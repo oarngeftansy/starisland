@@ -8,7 +8,14 @@ import { AgentKind, BookmarkFields, type AgentPreviewRef, type PluginPageFiles }
 import type { ActionableTarget, Notice } from './attention'
 import { ShortcutAction, type ShortcutSettings } from '../../shared/keyboard-shortcuts'
 import { BackendAccess, BackendLocationState, type BackendLocation } from '../../shared/backend-location'
-import { LanCollabJoinResult, LanCollabStatus, type LanCollabJoinRequest, type LanCollabUpdate } from '../../shared/lan-collab'
+import {
+  LanCollabJoinResult,
+  LanCollabStatus,
+  LanFirewallResult,
+  type LanCollabJoinRequest,
+  type LanCollabUpdate,
+  type LanFocusTarget
+} from '../../shared/lan-collab'
 import { askServerFolder } from './server-folder-dialog'
 import type { PanelBrowserContext, PanelCommand, PanelDockPayload, PanelHandoff, PanelKind } from '../../shared/panel-window'
 
@@ -134,6 +141,9 @@ declare global {
       lanCollabKick?(id: string): Promise<unknown>
       lanCollabJoin?(payload: unknown): Promise<unknown>
       lanCollabLogout?(): Promise<unknown>
+      lanCollabForgetRecent?(hostPort: string): Promise<unknown>
+      lanCollabSetFocus?(focus: unknown): void
+      lanCollabAllowFirewall?(): Promise<unknown>
       onLanCollabChanged?(listener: (status: unknown) => void): () => void
     }
   }
@@ -758,6 +768,28 @@ export function canJoinRemoteCollab(): boolean {
 
 export async function logoutLanCollab(): Promise<void> {
   await window.antumi?.lanCollabLogout?.().catch(() => {})
+}
+
+export async function forgetRecentLanHost(hostPort: string): Promise<LanCollabStatus | null> {
+  const raw = await window.antumi?.lanCollabForgetRecent?.(hostPort).catch(() => null)
+  const parsed = LanCollabStatus.safeParse(raw)
+  return parsed.success ? parsed.data : null
+}
+
+export function publishLanFocus(focus: LanFocusTarget | null): void {
+  window.antumi?.lanCollabSetFocus?.(focus)
+}
+
+export async function allowLanFirewall(): Promise<LanFirewallResult> {
+  if (!window.antumi?.lanCollabAllowFirewall) {
+    return { ok: false, error: '当前环境不支持一键放行防火墙' }
+  }
+  const raw = await window.antumi.lanCollabAllowFirewall().catch((err: unknown) => ({
+    ok: false,
+    error: err instanceof Error ? err.message : String(err)
+  }))
+  const parsed = LanFirewallResult.safeParse(raw)
+  return parsed.success ? parsed.data : { ok: false, error: '执行结果异常' }
 }
 
 export function onLanCollabChanged(listener: (status: LanCollabStatus) => void): () => void {

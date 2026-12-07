@@ -14,6 +14,7 @@ import {
   applyLanCollabUpdate,
   canJoinRemoteCollab,
   canUseLanCollab,
+  connectWithInviteLink,
   logoutLanCollab,
   setJoinLanCollabOpen,
   useLanCollabFeed,
@@ -493,6 +494,8 @@ function DanmakuButton() {
 
 function LanCollabButton() {
   const [open, setOpen] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [joiningHost, setJoiningHost] = useState<string | null>(null)
   const joinOpen = useLanCollabStore((s) => s.joinModalOpen)
   const status = useLanCollabFeed()
   if (!canUseLanCollab() || !status) return null
@@ -502,11 +505,38 @@ function LanCollabButton() {
   const isRunning = status.enabled && status.state === 'running'
   const primaryUrl = status.urls[0] ?? `http://127.0.0.1:${status.port}`
   const primaryInvite = status.inviteLinks[0] ?? buildLanInviteLink(primaryUrl, status.pin)
+  const peers = status.discoveredPeers
+  const recentByHost = new Map(status.recentHosts.map((each) => [each.hostPort, each]))
+  const reconnecting = status.selfRole === 'collaborator' && status.connectionState === 'reconnecting'
   const tooltip = status.selfRole === 'collaborator'
-    ? (zh ? `已连入协作主机 ${status.remoteHost || ''}（身份：${status.selfName}）` : `Connected to ${status.remoteHost || 'host'} as ${status.selfName}`)
+    ? (reconnecting
+      ? `正在重连主机 ${status.hostName || status.remoteHost || ''}…`
+      : (zh ? `已连入 ${status.hostName || status.remoteHost || '协作主机'}（身份：${status.selfName}）` : `Connected to ${status.remoteHost || 'host'} as ${status.selfName}`))
     : isRunning
-      ? (zh ? `多人协作已开启 · 点击复制邀请链接或加入他人协作（在线 ${onlineList.length}）` : `Collaboration active (${primaryUrl})`)
-      : (zh ? '多人协作（点击加入协作或开启共享）' : 'LAN Collaboration')
+      ? (zh ? `局域网协作已开启（${primaryUrl}）· 在线 ${onlineList.length} · 发现 ${peers.length} 个房间` : `Collaboration active (${primaryUrl})`)
+      : (zh ? '局域网协作（点击发现附近房间或开启共享）' : 'LAN Collaboration')
+
+  const quickJoin = async (hostPort: string, hostName: string, savedPin?: string) => {
+    if (!savedPin) {
+      setOpen(false)
+      setJoinLanCollabOpen(true, { invite: hostPort, hostName })
+      return
+    }
+    setJoiningHost(hostPort)
+    const res = await connectWithInviteLink({
+      invite: hostPort,
+      pin: savedPin,
+      hostName,
+      name: (status.savedNickname || '协作者').slice(0, 24)
+    })
+    setJoiningHost(null)
+    if (res.ok) {
+      setOpen(false)
+    } else {
+      setOpen(false)
+      setJoinLanCollabOpen(true, { invite: hostPort, hostName })
+    }
+  }
 
   return (
     <>
@@ -528,18 +558,20 @@ function LanCollabButton() {
           <PersonIcon />
           <span className="statusbar-label">
             {status.selfRole === 'collaborator'
-              ? (zh ? `已连入 ${status.remoteHost?.split(':')[0] || '协作'}` : 'Joined')
+              ? (reconnecting ? '重连中…' : (zh ? `协作中 · ${status.hostName || status.remoteHost?.split(':')[0] || '主机'}` : 'Joined'))
               : onlineList.length > 0
                 ? (zh ? `局域网协作 · ${onlineList.length}` : `Collab · ${onlineList.length}`)
-                : (zh ? '局域网协作' : 'Collab')}
+                : peers.length > 0
+                  ? (zh ? `局域网协作 (${peers.length})` : `Collab (${peers.length})`)
+                  : (zh ? '局域网协作' : 'Collab')}
           </span>
         </button>
         {open && (
           <Popover label={zh ? '多人协作' : 'Collaboration'} onClose={() => setOpen(false)}>
             <div className="menu-label">
               {status.selfRole === 'collaborator'
-                ? (zh ? `已连入 ${status.remoteHost || '主机'} · ${status.selfName}` : `Connected as ${status.selfName}`)
-                : (zh ? 'Starisland 局域网协作' : 'Starisland Collaboration')}
+                ? (zh ? `已连入 ${status.hostName || status.remoteHost || '主机'} · ${status.selfName}` : `Connected as ${status.selfName}`)
+                : (zh ? `${status.hostName || 'Starisland'} · 局域网协作` : 'Starisland Collaboration')}
             </div>
             {status.selfRole === 'host' ? (
               <>
@@ -549,10 +581,14 @@ function LanCollabButton() {
                     className="menu-item"
                     onClick={() => {
                       void navigator.clipboard?.writeText(primaryInvite)
-                      setOpen(false)
+                      setCopied(true)
+                      window.setTimeout(() => {
+                        setCopied(false)
+                        setOpen(false)
+                      }, 900)
                     }}
                   >
-                    <span>{zh ? '复制邀请链接（发给队友）' : 'Copy Invite Link'}</span>
+                    <span>{copied ? '已复制邀请链接 ✓' : (zh ? '复制邀请链接（发给队友）' : 'Copy Invite Link')}</span>
                   </button>
                 )}
                 {desktopJoinable && (
@@ -564,8 +600,32 @@ function LanCollabButton() {
                       setJoinLanCollabOpen(true)
                     }}
                   >
-                    <span>{zh ? '粘贴邀请链接加入协作…' : 'Paste Invite Link to Join…'}</span>
+                    <span>{zh ? '加入队友房间…' : 'Join Teammate…'}</span>
                   </button>
+                )}
+                {desktopJoinable && peers.length > 0 && (
+                  <>
+                    <div className="menu-separator" role="separator" />
+                    <div className="menu-label">{zh ? `局域网在线房间（${peers.length}）` : `Nearby (${peers.length})`}</div>
+                    {peers.slice(0, 4).map((peer) => {
+                      const hostPort = `${peer.ip}:${peer.port}`
+                      const saved = recentByHost.get(hostPort)
+                      return (
+                        <button
+                          key={peer.hostId}
+                          type="button"
+                          className="menu-item"
+                          disabled={joiningHost !== null}
+                          onClick={() => void quickJoin(hostPort, peer.hostName, saved?.pin)}
+                        >
+                          <span>{peer.hostName}</span>
+                          <span className="muted" style={{ fontSize: 11 }}>
+                            {joiningHost === hostPort ? '连接中…' : saved?.pin ? '一键连' : peer.ip}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </>
                 )}
                 <div className="menu-separator" role="separator" />
                 <button
@@ -576,7 +636,7 @@ function LanCollabButton() {
                     setOpen(false)
                   }}
                 >
-                  <span>{zh ? '开启我的协作房间' : 'Host LAN workspace'}</span>
+                  <span>{zh ? '共享我的工作台' : 'Host LAN workspace'}</span>
                   <span className="menu-check">{status.enabled && <CheckIcon />}</span>
                 </button>
               </>
@@ -601,7 +661,7 @@ function LanCollabButton() {
                       setJoinLanCollabOpen(true)
                     }}
                   >
-                    <span>{zh ? '切换其他邀请链接…' : 'Switch Invite Link…'}</span>
+                    <span>{zh ? '切换其他房间…' : 'Switch Room…'}</span>
                   </button>
                 )}
               </>
@@ -627,7 +687,7 @@ function LanCollabButton() {
                 setSettingsOpen(true, 'lan-collab')
               }}
             >
-              <span>{zh ? '协作设置与在线管理…' : 'Collaboration settings…'}</span>
+              <span>{zh ? '协作设置、IP 与防火墙…' : 'Collaboration settings…'}</span>
             </button>
           </Popover>
         )}

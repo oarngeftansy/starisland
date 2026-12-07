@@ -13180,3 +13180,225 @@ button.squad-member-main { cursor: pointer; }
 .overview-kpis-compact .overview-kpi-value {
   font-size: 20px;
 }
+
+/* ============================================================================
+   v0.27.0 · 局域网协作极简顶条 & 自动发现房间列表
+   ============================================================================ */
+
+.lan-collab-banner {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 3px 14px 3px 156px;
+  border-bottom: 1px solid color-mix(in srgb, #3b82f6 22%, var(--border));
+  background: color-mix(in srgb, #3b82f6 7%, var(--surface));
+  font-size: 12px;
+  color: var(--text);
+  z-index: 20;
+}
+
+.app[data-framed] .lan-collab-banner {
+  padding-left: 14px;
+}
+
+.lan-collab-banner[data-tone='warn'] {
+  border-bottom-color: color-mix(in srgb, #f59e0b 32%, var(--border));
+  background: color-mix(in srgb, #f59e0b 9%, var(--surface));
+}
+
+.lan-collab-banner-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: #3b82f6;
+  box-shadow: 0 0 0 3px color-mix(in srgb, #3b82f6 20%, transparent);
+}
+
+.lan-collab-banner[data-tone='warn'] .lan-collab-banner-dot {
+  background: #f59e0b;
+  box-shadow: 0 0 0 3px color-mix(in srgb, #f59e0b 20%, transparent);
+}
+
+.lan-collab-banner-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lan-collab-banner-muted {
+  color: var(--text-muted);
+}
+
+.lan-collab-banner-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.lan-collab-banner-btn {
+  padding: 2px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.lan-collab-banner-btn:hover {
+  border-color: var(--border-2);
+  background: var(--surface-muted);
+}
+
+.lan-collab-banner-btn.is-primary {
+  border-color: color-mix(in srgb, #3b82f6 42%, var(--border));
+  color: #2563eb;
+  font-weight: 500;
+}
+
+.lan-join-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lan-join-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lan-join-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.lan-peer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lan-peer-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lan-peer-card {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.lan-peer-card:hover:not(:disabled) {
+  border-color: color-mix(in srgb, #3b82f6 45%, var(--border));
+  background: var(--surface-muted);
+}
+
+.lan-peer-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #22c55e;
+  flex-shrink: 0;
+}
+
+.lan-peer-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.lan-peer-main strong {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lan-peer-action {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #2563eb;
+}
+
+.lan-peer-forget {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.lan-peer-forget:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface-muted);
+}
+
+.lan-peer-forget svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.lan-peer-empty {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.lan-join-divider {
+  height: 1px;
+  background: var(--border);
+}
+
+.lan-join-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lan-join-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12.5px;
+  font-weight: 500;
+}

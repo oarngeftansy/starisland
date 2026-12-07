@@ -2,7 +2,9 @@ import { useEffect, useId, useRef, useState } from 'react'
 import {
   buildLanInviteLink,
   parseLanInviteLink,
-  type LanCollabAccess
+  type LanCollabAccess,
+  type LanDiscoveredPeer,
+  type LanRecentHost
 } from '../../../shared/lan-collab'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { getLocale } from '../i18n'
@@ -13,7 +15,10 @@ import {
   connectWithInviteLink,
   logoutLanCollab,
   removeLanCollaborator,
-  useLanCollabFeed
+  removeRecentLanHost,
+  runLanFirewallAllow,
+  useLanCollabFeed,
+  useLanCollabStore
 } from '../lan-collab-state'
 import { CopyButton } from './CopyButton'
 import { CloseIcon, GlobeIcon, LockIcon, PersonIcon } from './icons'
@@ -23,28 +28,32 @@ import { Segmented, SettingsGroup, SettingsRow, Toggle } from './SettingsControl
 export function JoinLanCollabDialog({ onClose }: { onClose: () => void }) {
   useOccludesBrowser()
   const status = useLanCollabFeed()
+  const prefill = useLanCollabStore((s) => s.joinPrefill)
   const zh = getLocale() !== 'en'
   const dialog = useRef<HTMLDialogElement>(null)
+  const pinInputRef = useRef<HTMLInputElement>(null)
   const titleId = useId()
-  const [invite, setInvite] = useState('')
+  const [invite, setInvite] = useState(() => prefill?.invite ?? '')
+  const [selectedHostName, setSelectedHostName] = useState(() => prefill?.hostName ?? '')
   const [name, setName] = useState(() => status?.savedNickname || '')
-  const [manualPin, setManualPin] = useState('')
+  const [manualPin, setManualPin] = useState(() => prefill?.pin ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     const el = dialog.current
     el?.showModal()
-    // Auto-fill invite link from clipboard if it looks like a Starisland invite link
-    void navigator.clipboard?.readText().then((clip) => {
-      const trimmed = (clip || '').trim()
-      if (!trimmed) return
-      if (/^(?:starisland|antumi-collab):\/\//i.test(trimmed) || /[?&](?:invite|pin)=/i.test(trimmed) || /:18800\b/.test(trimmed)) {
-        setInvite((cur) => cur || trimmed)
-      }
-    }).catch(() => {})
+    if (!prefill?.invite) {
+      void navigator.clipboard?.readText().then((clip) => {
+        const trimmed = (clip || '').trim()
+        if (!trimmed) return
+        if (/^(?:starisland|antumi-collab):\/\//i.test(trimmed) || /[?&](?:invite|pin)=/i.test(trimmed) || /:18800\b/.test(trimmed)) {
+          setInvite((cur) => cur || trimmed)
+        }
+      }).catch(() => {})
+    }
     return () => el?.close()
-  }, [])
+  }, [prefill?.invite])
 
   useEffect(() => {
     if (!name && status?.savedNickname) {
@@ -52,27 +61,26 @@ export function JoinLanCollabDialog({ onClose }: { onClose: () => void }) {
     }
   }, [status?.savedNickname, name])
 
-  const parsed = parseLanInviteLink(invite)
-  const needsExtraPin = Boolean(parsed && !parsed.pin)
+  const peers = status?.discoveredPeers ?? []
+  const recents = status?.recentHosts ?? []
+  const recentByHost = new Map(recents.map((each) => [each.hostPort, each]))
+  const discoveredHostSet = new Set(peers.map((p) => `${p.ip}:${p.port}`))
+  const offlineRecents = recents.filter((each) => !discoveredHostSet.has(each.hostPort))
 
-  const submit = async () => {
+  const parsed = parseLanInviteLink(invite)
+  const matchedRecent = parsed ? recentByHost.get(parsed.hostPort) : undefined
+  const needsExtraPin = Boolean(parsed && !parsed.pin && !matchedRecent?.pin)
+
+  const connectDirect = async (targetInvite: string, targetPin?: string, targetHostName?: string) => {
     if (busy) return
-    const trimmedInvite = invite.trim()
-    const trimmedName = name.trim()
-    if (!trimmedInvite) {
-      setError(zh ? '请粘贴队友发来的协作邀请链接' : 'Please paste the invite link')
-      return
-    }
-    if (!trimmedName) {
-      setError(zh ? '请填写你的协作昵称' : 'Please enter your display name')
-      return
-    }
+    const trimmedName = (name.trim() || status?.savedNickname || '协作者').slice(0, 24)
     setBusy(true)
     setError(null)
     const res = await connectWithInviteLink({
-      invite: trimmedInvite,
+      invite: targetInvite,
       name: trimmedName,
-      ...(needsExtraPin && manualPin.trim() ? { pin: manualPin.trim() } : {})
+      ...(targetPin ? { pin: targetPin } : {}),
+      ...(targetHostName ? { hostName: targetHostName } : {})
     })
     setBusy(false)
     if (!res.ok) {
@@ -80,6 +88,46 @@ export function JoinLanCollabDialog({ onClose }: { onClose: () => void }) {
       return
     }
     onClose()
+  }
+
+  const pickPeer = (peer: LanDiscoveredPeer) => {
+    const hostPort = `${peer.ip}:${peer.port}`
+    const saved = recentByHost.get(hostPort)
+    setInvite(hostPort)
+    setSelectedHostName(peer.hostName)
+    setError(null)
+    if (saved?.pin) {
+      void connectDirect(hostPort, saved.pin, peer.hostName)
+      return
+    }
+    setManualPin('')
+    window.setTimeout(() => pinInputRef.current?.focus(), 30)
+  }
+
+  const pickRecent = (entry: LanRecentHost) => {
+    setInvite(entry.hostPort)
+    setSelectedHostName(entry.hostName)
+    setError(null)
+    void connectDirect(entry.hostPort, entry.pin, entry.hostName)
+  }
+
+  const submit = async () => {
+    if (busy) return
+    const trimmedInvite = invite.trim()
+    const trimmedName = name.trim()
+    if (!trimmedInvite) {
+      setError(zh ? '请点选上方在线主机，或粘贴邀请链接' : 'Select a host or paste an invite link')
+      return
+    }
+    if (!trimmedName) {
+      setError(zh ? '请填写你的协作昵称' : 'Please enter your display name')
+      return
+    }
+    await connectDirect(
+      trimmedInvite,
+      manualPin.trim() || matchedRecent?.pin || undefined,
+      selectedHostName || matchedRecent?.hostName || undefined
+    )
   }
 
   return (
@@ -97,14 +145,14 @@ export function JoinLanCollabDialog({ onClose }: { onClose: () => void }) {
     >
       <form
         className="modal-body"
-        style={{ width: 'min(460px, 92vw)' }}
+        style={{ width: 'min(480px, 92vw)' }}
         onSubmit={(e) => {
           e.preventDefault()
           void submit()
         }}
       >
         <header className="modal-header">
-          <h2 id={titleId}>{zh ? '粘贴邀请链接加入协作' : 'Join Collaboration via Invite Link'}</h2>
+          <h2 id={titleId}>{zh ? '加入局域网协作' : 'Join LAN Collaboration'}</h2>
           <button
             type="button"
             className="icon-button modal-close"
@@ -116,20 +164,88 @@ export function JoinLanCollabDialog({ onClose }: { onClose: () => void }) {
           </button>
         </header>
 
-        <p className="muted" style={{ margin: '0 0 14px', fontSize: 13, lineHeight: 1.55 }}>
-          {zh
-            ? '粘贴队友从 Starisland 复制给你的邀请链接，确认昵称后即可在当前桌面端直接进入共享工作台（随时可一键切回你的本地工作台）。'
-            : 'Paste the Starisland invite link from your teammate to connect directly inside this desktop app.'}
-        </p>
+        <div className="lan-join-sections">
+          <div className="lan-join-section">
+            <div className="lan-join-section-title">
+              <span>{zh ? '局域网在线主机' : 'Nearby Hosts'}</span>
+              <span className="muted">{peers.length > 0 ? `${peers.length} 个在线` : '自动扫描中…'}</span>
+            </div>
+            {peers.length > 0 ? (
+              <div className="lan-peer-list">
+                {peers.map((peer) => {
+                  const hostPort = `${peer.ip}:${peer.port}`
+                  const remembered = Boolean(recentByHost.get(hostPort)?.pin)
+                  return (
+                    <button
+                      key={peer.hostId}
+                      type="button"
+                      className="lan-peer-card"
+                      disabled={busy}
+                      onClick={() => pickPeer(peer)}
+                    >
+                      <span className="lan-peer-dot" aria-hidden="true" />
+                      <span className="lan-peer-main">
+                        <strong>{peer.hostName}</strong>
+                        <span className="muted mono">{hostPort}</span>
+                      </span>
+                      <span className="lan-peer-action">
+                        {remembered ? '一键直连' : '输入口令'}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            ) : (
+              <p className="lan-peer-empty">
+                {zh ? '暂未扫描到同局域网在线主机，可在下方粘贴邀请链接或直接输入 IP。' : 'No nearby hosts found yet.'}
+              </p>
+            )}
+          </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, fontWeight: 500 }}>
-              <span>{zh ? '协作邀请链接' : 'Invite Link'}</span>
+          {offlineRecents.length > 0 && (
+            <div className="lan-join-section">
+              <div className="lan-join-section-title">
+                <span>{zh ? '最近连接' : 'Recent'}</span>
+              </div>
+              <div className="lan-peer-list">
+                {offlineRecents.map((entry) => (
+                  <div key={entry.hostPort} className="lan-peer-row">
+                    <button
+                      type="button"
+                      className="lan-peer-card"
+                      disabled={busy}
+                      onClick={() => pickRecent(entry)}
+                    >
+                      <span className="lan-peer-main">
+                        <strong>{entry.hostName}</strong>
+                        <span className="muted mono">{entry.hostPort}</span>
+                      </span>
+                      <span className="lan-peer-action">重连</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="lan-peer-forget"
+                      aria-label="移除记录"
+                      title="移除该历史记录"
+                      disabled={busy}
+                      onClick={() => void removeRecentLanHost(entry.hostPort)}
+                    >
+                      <CloseIcon />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="lan-join-divider" />
+
+          <label className="lan-join-field">
+            <span className="lan-join-label">
+              <span>{zh ? '邀请链接或主机地址' : 'Invite Link or Host IP'}</span>
               <button
                 type="button"
-                className="button ghost"
-                style={{ padding: '2px 8px', fontSize: 12 }}
+                className="link-button"
                 onClick={() => {
                   void navigator.clipboard?.readText().then((t) => {
                     if (t?.trim()) setInvite(t.trim())
@@ -142,37 +258,37 @@ export function JoinLanCollabDialog({ onClose }: { onClose: () => void }) {
             <input
               className="input mono"
               style={{ width: '100%' }}
-              placeholder="starisland://join?host=192.168.x.x:18800&pin=..."
+              placeholder="starisland://join?host=192.168.x.x:18800&pin=... 或直接填 IP"
               value={invite}
               disabled={busy}
-              autoFocus
               onChange={(e) => {
                 setInvite(e.target.value)
+                setSelectedHostName('')
                 setError(null)
               }}
             />
           </label>
 
           {needsExtraPin && (
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <span style={{ fontSize: 12.5, fontWeight: 500 }}>
-                {zh ? '补充协作口令（PIN）' : 'Access PIN'}
-              </span>
+            <label className="lan-join-field">
+              <span className="lan-join-label">{zh ? '协作口令（PIN）' : 'Access PIN'}</span>
               <input
+                ref={pinInputRef}
                 className="input mono"
                 style={{ width: '100%' }}
-                placeholder={zh ? '该地址未附带口令，请输入主机 6 位口令' : 'Enter host PIN'}
+                placeholder={zh ? '输入主机 6 位口令（连上后将自动记住，下次免输）' : 'Enter 6-digit PIN'}
                 value={manualPin}
                 disabled={busy}
-                onChange={(e) => setManualPin(e.target.value)}
+                onChange={(e) => {
+                  setManualPin(e.target.value)
+                  setError(null)
+                }}
               />
             </label>
           )}
 
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span style={{ fontSize: 12.5, fontWeight: 500 }}>
-              {zh ? '我的协作昵称（队友可见 & 发言署名）' : 'Your Display Name'}
-            </span>
+          <label className="lan-join-field">
+            <span className="lan-join-label">{zh ? '我的协作昵称' : 'Your Display Name'}</span>
             <input
               className="input"
               style={{ width: '100%' }}
@@ -188,17 +304,17 @@ export function JoinLanCollabDialog({ onClose }: { onClose: () => void }) {
           </label>
 
           {error && (
-            <div className="mobile-field-error" style={{ fontSize: 12.5 }}>
+            <div className="mobile-field-error" style={{ fontSize: 12.5, lineHeight: 1.5 }}>
               {error}
             </div>
           )}
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
             <button type="button" className="button ghost" disabled={busy} onClick={onClose}>
               {zh ? '取消' : 'Cancel'}
             </button>
             <button type="submit" className="button primary" disabled={busy}>
-              {busy ? (zh ? '正在连接主机…' : 'Connecting…') : (zh ? '加入协作工作台' : 'Connect & Join')}
+              {busy ? (zh ? '正在连接…' : 'Connecting…') : (zh ? '加入协作' : 'Connect')}
             </button>
           </div>
         </div>
@@ -213,11 +329,14 @@ export function LanCollabSettings() {
   const desktopJoinable = canJoinRemoteCollab()
   const [portDraft, setPortDraft] = useState<string | null>(null)
   const [pinDraft, setPinDraft] = useState<string | null>(null)
+  const [roomNameDraft, setRoomNameDraft] = useState<string | null>(null)
   const [showQr, setShowQr] = useState(false)
   const [inlineInvite, setInlineInvite] = useState('')
   const [inlineName, setInlineName] = useState('')
   const [joinBusy, setJoinBusy] = useState(false)
   const [joinErr, setJoinErr] = useState<string | null>(null)
+  const [fwBusy, setFwBusy] = useState(false)
+  const [fwNote, setFwNote] = useState<{ ok: boolean; text: string } | null>(null)
 
   useEffect(() => {
     if (!inlineName && status?.savedNickname) {
@@ -251,14 +370,25 @@ export function LanCollabSettings() {
     if (!res.ok) setJoinErr(res.error)
   }
 
+  const handleFirewall = async () => {
+    if (fwBusy) return
+    setFwBusy(true)
+    setFwNote(null)
+    const res = await runLanFirewallAllow()
+    setFwBusy(false)
+    setFwNote(res.ok ? { ok: true, text: res.message } : { ok: false, text: res.error })
+  }
+
   if (status.selfRole === 'collaborator') {
     return (
       <>
         <SettingsGroup title={zh ? '已连入队友的 Starisland 工作台' : 'Connected to Remote Workspace'} icon={<GlobeIcon />}>
           <SettingsRow
             label={zh ? '当前连接主机' : 'Host address'}
-            description={zh ? '所有项目、任务、五部智能体对话与群聊正与主机实时同步' : 'Synced with host Starisland workspace in real time.'}
-            control={() => <strong className="mono">{status.remoteHost || window.location.host}</strong>}
+            description={status.connectionState === 'reconnecting'
+              ? '与主机连接暂时中断，正在自动重连…'
+              : (zh ? '所有项目、任务、对话与协作群正与主机实时同步' : 'Synced with host workspace in real time.')}
+            control={() => <strong className="mono">{status.hostName ? `${status.hostName} (${status.remoteHost || window.location.host})` : (status.remoteHost || window.location.host)}</strong>}
           />
           <SettingsRow
             label={zh ? '我的协作者身份' : 'Signed in as'}
@@ -311,9 +441,14 @@ export function LanCollabSettings() {
   const portValid = Number.isInteger(portNum) && portNum >= 1024 && portNum <= 65535
   const effectivePin = pinDraft ?? status.pin
   const pinValid = effectivePin.trim().length >= 4 && effectivePin.trim().length <= 32
+  const effectiveRoomName = roomNameDraft ?? status.hostName
+  const availableIps = status.urls.map((u) => {
+    try { return new URL(u).hostname } catch { return u }
+  })
   const primaryUrl = status.urls[0] ?? `http://127.0.0.1:${status.port}`
   const primaryInvite = status.inviteLinks[0] ?? buildLanInviteLink(primaryUrl, status.pin)
   const webInviteUrl = `${primaryUrl}/?invite=${encodeURIComponent(status.pin)}`
+  const recentByHost = new Map(status.recentHosts.map((each) => [each.hostPort, each]))
 
   const accessOptions: readonly { value: LanCollabAccess; label: string }[] = [
     { value: 'collaborate', label: zh ? '完全协同' : 'Collaborate' },
@@ -323,13 +458,48 @@ export function LanCollabSettings() {
   return (
     <>
       {desktopJoinable && (
-        <SettingsGroup title={zh ? '加入队友工作台（协作链接入口）' : 'Join Teammate Workspace'} icon={<PersonIcon />}>
+        <SettingsGroup title={zh ? '加入队友工作台' : 'Join Teammate Workspace'} icon={<PersonIcon />}>
           <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div className="muted" style={{ fontSize: 12.5, lineHeight: 1.5 }}>
-              {zh
-                ? '收到队友发来的 Starisland 邀请链接？粘贴在下方即可直接将当前客户端连入队友的工作台一起协作：'
-                : 'Paste a Starisland invite link from a teammate to connect your desktop app directly:'}
-            </div>
+            {status.discoveredPeers.length > 0 && (
+              <div className="lan-peer-list">
+                {status.discoveredPeers.map((peer) => {
+                  const hostPort = `${peer.ip}:${peer.port}`
+                  const saved = recentByHost.get(hostPort)
+                  return (
+                    <button
+                      key={peer.hostId}
+                      type="button"
+                      className="lan-peer-card"
+                      disabled={joinBusy}
+                      onClick={() => {
+                        if (saved?.pin) {
+                          setJoinBusy(true)
+                          setJoinErr(null)
+                          void connectWithInviteLink({
+                            invite: hostPort,
+                            pin: saved.pin,
+                            hostName: peer.hostName,
+                            name: (inlineName.trim() || status.savedNickname || '协作者').slice(0, 24)
+                          }).then((res) => {
+                            setJoinBusy(false)
+                            if (!res.ok) setJoinErr(res.error)
+                          })
+                        } else {
+                          setInlineInvite(hostPort)
+                        }
+                      }}
+                    >
+                      <span className="lan-peer-dot" aria-hidden="true" />
+                      <span className="lan-peer-main">
+                        <strong>{peer.hostName}</strong>
+                        <span className="muted mono">{hostPort}</span>
+                      </span>
+                      <span className="lan-peer-action">{saved?.pin ? '一键直连' : '填入地址'}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
             <form
               style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}
               onSubmit={(e) => {
@@ -358,7 +528,7 @@ export function LanCollabSettings() {
                 onChange={(e) => setInlineName(e.target.value)}
               />
               <button type="submit" className="button primary" disabled={joinBusy}>
-                {joinBusy ? (zh ? '连接中…' : 'Joining…') : (zh ? '粘贴连接' : 'Join')}
+                {joinBusy ? (zh ? '连接中…' : 'Joining…') : (zh ? '连接' : 'Join')}
               </button>
             </form>
             {joinErr && <div className="mobile-field-error" style={{ fontSize: 12.5 }}>{joinErr}</div>}
@@ -366,13 +536,13 @@ export function LanCollabSettings() {
         </SettingsGroup>
       )}
 
-      <SettingsGroup title={zh ? '邀请队友加入我的工作台' : 'Invite Teammates to My Workspace'} icon={<GlobeIcon />}>
+      <SettingsGroup title={zh ? '共享我的工作台' : 'Host My Workspace'} icon={<GlobeIcon />}>
         <SettingsRow
           label={zh ? '开启局域网多人协作' : 'Enable LAN collaboration'}
           description={
             zh
-              ? '开启后自动生成专属邀请链接，队友在他的 Starisland 客户端协作入口粘贴链接即可直接加入（本机 Core 仍安全隔离在 127.0.0.1）。'
-              : 'Generate an invite link so teammates on your LAN can join directly from their Starisland app.'
+              ? '开启后会自动在同局域网广播房间名（不含口令），队友点开即可一键发现，或通过邀请链接直连。'
+              : 'Broadcast room name on LAN (without PIN) so teammates can discover and join.'
           }
           control={(labelId) => (
             <Toggle
@@ -386,7 +556,54 @@ export function LanCollabSettings() {
         {status.enabled && (
           <>
             <SettingsRow
-              label={zh ? '客户端专属邀请链接（推荐）' : 'Desktop Invite Link'}
+              label={zh ? '房间名称' : 'Room name'}
+              description={zh ? '局域网自动发现列表里向队友展示的名称' : 'Shown to nearby teammates in LAN discovery'}
+              control={() => (
+                <form
+                  className="mobile-inline-form"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    if (!effectiveRoomName.trim()) return
+                    void applyLanCollabUpdate({ roomName: effectiveRoomName.trim() }).then(() => setRoomNameDraft(null))
+                  }}
+                >
+                  <input
+                    className="input"
+                    style={{ width: 160 }}
+                    maxLength={32}
+                    value={effectiveRoomName}
+                    onChange={(e) => setRoomNameDraft(e.target.value)}
+                    aria-label={zh ? '房间名称' : 'Room name'}
+                  />
+                  {roomNameDraft !== null && effectiveRoomName.trim() && effectiveRoomName.trim() !== status.hostName && (
+                    <button type="submit" className="button primary">
+                      {zh ? '保存' : 'Save'}
+                    </button>
+                  )}
+                </form>
+              )}
+            />
+
+            {availableIps.length > 1 && (
+              <SettingsRow
+                label={zh ? '优先分享网卡 IP' : 'Preferred LAN IP'}
+                description={zh ? '多网卡环境可手动指定公司局域网段，邀请链接与二维码自动切换' : 'Pick which network interface IP to share'}
+                control={() => (
+                  <select
+                    className="input mono"
+                    value={status.preferredIp && availableIps.includes(status.preferredIp) ? status.preferredIp : availableIps[0]}
+                    onChange={(e) => void applyLanCollabUpdate({ preferredIp: e.target.value })}
+                  >
+                    {availableIps.map((ip) => (
+                      <option key={ip} value={ip}>{ip}</option>
+                    ))}
+                  </select>
+                )}
+              />
+            )}
+
+            <SettingsRow
+              label={zh ? '客户端邀请链接' : 'Desktop Invite Link'}
               description={
                 status.state === 'failed' ? (
                   <span className="mobile-field-error">{status.error ?? (zh ? '启动失败' : 'Failed to start')}</span>
@@ -395,18 +612,16 @@ export function LanCollabSettings() {
                 )
               }
               control={() => (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                  <CopyButton text={primaryInvite} label={zh ? '复制邀请链接' : 'Copy Invite Link'} />
-                </span>
+                <CopyButton text={primaryInvite} label={zh ? '复制邀请链接' : 'Copy Invite Link'} />
               )}
             />
 
             <SettingsRow
               label={zh ? '浏览器 / 手机免安装链接' : 'Browser Fallback URL'}
-              description={<span className="mono">{status.urls.length > 0 ? status.urls.join('  ·  ') : primaryUrl}</span>}
+              description={<span className="mono">{primaryUrl}</span>}
               control={() => (
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                  <CopyButton text={webInviteUrl} label={zh ? '复制网页直连链接' : 'Copy Web URL'} />
+                  <CopyButton text={webInviteUrl} label={zh ? '复制网页链接' : 'Copy Web URL'} />
                   <button type="button" className="button" onClick={() => setShowQr((v) => !v)}>
                     {showQr ? (zh ? '收起二维码' : 'Hide QR') : (zh ? '扫码加入' : 'QR Code')}
                   </button>
@@ -419,36 +634,45 @@ export function LanCollabSettings() {
                 <PairingQrCode text={webInviteUrl} label={primaryUrl} />
                 <div className="muted" style={{ fontSize: 12.5, lineHeight: 1.6 }}>
                   <div><strong>{primaryUrl}</strong></div>
-                  <div>{zh ? '扫码可直接在平板/手机打开并自动填入当前口令，输入昵称即可进入。' : 'Scan on another device on the same LAN.'}</div>
+                  <div>{zh ? '扫码即可在手机/平板浏览器打开并自动填入当前口令。' : 'Scan on another device on the same LAN.'}</div>
                 </div>
               </div>
             )}
 
             <SettingsRow
-              label={zh ? '监听端口' : 'Port'}
-              description={zh ? '默认 18800（1024–65535），修改后自动更新邀请链接' : 'Listening port on 0.0.0.0'}
+              label={zh ? '监听端口与防火墙' : 'Port & Firewall'}
+              description={
+                fwNote
+                  ? <span className={fwNote.ok ? 'muted' : 'mobile-field-error'}>{fwNote.text}</span>
+                  : (zh ? '默认 18800；若队友连不上超时，点右侧按钮一键放行本机 Windows 防火墙' : 'Default 18800')
+              }
               control={() => (
-                <form
-                  className="mobile-inline-form"
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    if (!portValid) return
-                    void applyLanCollabUpdate({ port: portNum }).then(() => setPortDraft(null))
-                  }}
-                >
-                  <input
-                    className="input mobile-port mono"
-                    inputMode="numeric"
-                    value={effectivePort}
-                    onChange={(e) => setPortDraft(e.target.value.replace(/\D/g, '').slice(0, 5))}
-                    aria-label={zh ? '端口' : 'Port'}
-                  />
-                  {portDraft !== null && portNum !== status.port && (
-                    <button type="submit" className="button primary" disabled={!portValid}>
-                      {zh ? '应用' : 'Save'}
-                    </button>
-                  )}
-                </form>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <form
+                    className="mobile-inline-form"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      if (!portValid) return
+                      void applyLanCollabUpdate({ port: portNum }).then(() => setPortDraft(null))
+                    }}
+                  >
+                    <input
+                      className="input mobile-port mono"
+                      inputMode="numeric"
+                      value={effectivePort}
+                      onChange={(e) => setPortDraft(e.target.value.replace(/\D/g, '').slice(0, 5))}
+                      aria-label={zh ? '端口' : 'Port'}
+                    />
+                    {portDraft !== null && portNum !== status.port && (
+                      <button type="submit" className="button primary" disabled={!portValid}>
+                        {zh ? '应用' : 'Save'}
+                      </button>
+                    )}
+                  </form>
+                  <button type="button" className="button" disabled={fwBusy} onClick={() => void handleFirewall()}>
+                    {fwBusy ? '放行中…' : '一键放行防火墙'}
+                  </button>
+                </div>
               )}
             />
           </>
@@ -458,7 +682,7 @@ export function LanCollabSettings() {
       <SettingsGroup title={zh ? '安全口令与协作权限' : 'Security & Permissions'} icon={<LockIcon />}>
         <SettingsRow
           label={zh ? '协作口令（PIN）' : 'Access PIN'}
-          description={zh ? '已自动编码进邀请链接；点击「随机换码」可使旧邀请链接立即失效并断开现有连接' : 'Embedded in invite link; resetting invalidates previous links immediately.'}
+          description={zh ? '重启主机不再踢出已登录队友；仅当点击「随机换码」时旧连接立即失效' : 'Persisted across restarts; resetting invalidates old sessions.'}
           control={() => (
             <form
               className="mobile-inline-form"
@@ -500,7 +724,7 @@ export function LanCollabSettings() {
           label={zh ? '协作者默认权限' : 'Collaborator permissions'}
           description={
             zh
-              ? '「完全协同」允许队友发消息、建任务与操作群聊；「仅查看」只允许实时浏览会话、任务与代码改动。'
+              ? '「完全协同」允许队友发消息、建任务与操作群聊；「仅查看」只允许实时浏览。'
               : 'Choose whether LAN collaborators can operate sessions or only view.'
           }
           control={(labelId) => (
@@ -515,7 +739,7 @@ export function LanCollabSettings() {
 
         <SettingsRow
           label={zh ? '队友发言自动附带昵称署名' : 'Tag collaborator messages'}
-          description={zh ? '远程队友在会话或群聊发言时，自动加上 [昵称] 前缀以便区分是谁下的指令' : 'Prepend [Name] when a LAN collaborator sends a chat or discussion message.'}
+          description={zh ? '远程队友在会话或群聊发言时，自动加上 [昵称] 前缀以便区分' : 'Prepend [Name] when a LAN collaborator sends a message.'}
           control={(labelId) => (
             <Toggle
               labelId={labelId}
@@ -530,7 +754,7 @@ export function LanCollabSettings() {
         {status.collaborators.length === 0 ? (
           <SettingsRow
             label={zh ? '当前暂无队友接入' : 'No collaborators connected yet'}
-            description={zh ? '复制上方「客户端专属邀请链接」发给队友，对方粘贴进 Starisland 即可显示在此处' : 'Share your invite link above to start collaborating.'}
+            description={zh ? '队友在同一局域网打开 Starisland 即可直接看到你的房间，或复制上方邀请链接发给对方' : 'Teammates on the same LAN can discover your room automatically.'}
             control={() => <span className="muted">—</span>}
           />
         ) : (
@@ -538,7 +762,7 @@ export function LanCollabSettings() {
             <SettingsRow
               key={c.id}
               label={c.name}
-              description={`${c.ip} · ${c.activeConnections > 0 ? (zh ? `活跃连接 ${c.activeConnections}` : `${c.activeConnections} active`) : (zh ? '连接空闲' : 'idle')} · ${agoText(c.connectedAt)}`}
+              description={`${c.ip} · ${c.activeConnections > 0 ? (zh ? `活跃连接 ${c.activeConnections}` : `${c.activeConnections} active`) : (zh ? '等待重连' : 'idle')} · ${agoText(c.connectedAt)}`}
               control={() => (
                 <button
                   type="button"

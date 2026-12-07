@@ -1,9 +1,11 @@
+import { createSocket, type Socket as UdpSocket } from 'node:dgram'
+import { execFile } from 'node:child_process'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { networkInterfaces, userInfo } from 'node:os'
-import { dirname, extname, normalize, resolve } from 'node:path'
+import { hostname, networkInterfaces, userInfo } from 'node:os'
+import { dirname, extname, join, normalize, resolve } from 'node:path'
 import { WebSocket, WebSocketServer } from 'ws'
 import { PROTOCOL_VERSION, RPC_ERROR, coreUrl, type CoreEndpoint } from '@antumi/protocol'
 import type { BackendAccess } from '../shared/backend-location'
@@ -12,10 +14,14 @@ import {
   LanCollabJoinRequest,
   LanCollabStatus,
   LanCollabUpdate,
+  LanFocusTarget,
   parseLanInviteLink,
   type LanCollabAccess,
   type LanCollaborator,
-  type LanCollabJoinResult
+  type LanCollabJoinResult,
+  type LanDiscoveredPeer,
+  type LanFirewallResult,
+  type LanRecentHost
 } from '../shared/lan-collab'
 
 type PersistedLanConfig = {
@@ -24,18 +30,38 @@ type PersistedLanConfig = {
   pin: string
   access: LanCollabAccess
   tagSenderName: boolean
+  preferredIp: string | null
+  roomName: string
 }
 
-type CollaboratorSession = {
+type PersistedSessionRecord = {
   id: string
   token: string
   name: string
   ip: string
   connectedAt: number
+}
+
+type CollaboratorSession = PersistedSessionRecord & {
   sockets: Set<WebSocket>
 }
 
+type DiscoveryBeacon = {
+  type: 'starisland-lan-v1'
+  hostId: string
+  hostName: string
+  port: number
+  access: LanCollabAccess
+  collaboratorCount: number
+}
+
 const DEFAULT_PORT = 18800
+const DISCOVERY_PORT = 18801
+const DISCOVERY_INTERVAL_MS = 3000
+const DISCOVERY_STALE_MS = 12_000
+const WS_HEARTBEAT_MS = 15_000
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000
+const MAX_RECENT_HOSTS = 6
 const COOKIE_NAME = 'antumi_lan_token'
 
 const MIME_BY_EXT: Record<string, string> = {
@@ -55,6 +81,18 @@ const MIME_BY_EXT: Record<string, string> = {
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
   '.otf': 'font/otf'
+}
+
+function defaultRoomName(): string {
+  try {
+    const user = userInfo().username?.trim()
+    if (user) return `${user} 的工作台`.slice(0, 32)
+  } catch {}
+  try {
+    const host = hostname().trim()
+    if (host) return host.slice(0, 32)
+  } catch {}
+  return 'Starisland 主机'
 }
 
 // Read-only RPC method matcher when the host sets LAN access to `readonly`.
@@ -138,7 +176,17 @@ function generatePin(): string {
   return String(randomInt(100000, 999999))
 }
 
-function listPrivateIpv4(): string[] {
+function computeBroadcastAddress(ip: string, netmask: string): string | null {
+  const ipParts = ip.split('.').map(Number)
+  const maskParts = netmask.split('.').map(Number)
+  if (ipParts.length !== 4 || maskParts.length !== 4) return null
+  if (ipParts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null
+  if (maskParts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null
+  const bcast = ipParts.map((octet, idx) => (octet | (~maskParts[idx]! & 255)) & 255)
+  return bcast.join('.')
+}
+
+function listPrivateIpv4(preferredIp?: string | null): string[] {
   const nets = networkInterfaces()
   const lan192: string[] = []
   const lanOther: string[] = []
@@ -146,12 +194,12 @@ function listPrivateIpv4(): string[] {
   for (const [name, addrs] of Object.entries(nets)) {
     if (!addrs) continue
     const lower = name.toLowerCase()
-    const isVirtual = /tun|tap|utun|wintun|vpn|clash|mihomo|sing-box|zod|proxy|wsl|vethernet|docker|vmware|vbox|hyper-v|loopback|tailscale|zerotier/i.test(lower)
+    const isVirtual = /tun|tap|utun|wintun|vpn|clash|mihomo|sing-box|zod|proxy|wsl|vethernet|docker|vmware|vbox|hyper-v|loopback|tailscale|zerotier|meta|flclash/i.test(lower)
     for (const addr of addrs) {
       if (addr.family !== 'IPv4' || addr.internal) continue
       const ip = addr.address
       if (ip.startsWith('169.254.') || ip.startsWith('198.18.') || ip.startsWith('198.19.')) continue
-      if (isVirtual || /^172\.(?:1[6-9]|2\d|3[01])\.\d+\.1$/.test(ip)) {
+      if (isVirtual || /^172\.(?:1[6-9]|2\d|3[01])\.\d+\.1$/.test(ip) || ip.startsWith('192.168.56.')) {
         virtuals.push(ip)
       } else if (ip.startsWith('192.168.')) {
         lan192.push(ip)
@@ -160,7 +208,28 @@ function listPrivateIpv4(): string[] {
       }
     }
   }
-  return [...new Set([...lan192, ...lanOther, ...virtuals])]
+  const ordered = [...new Set([...lan192, ...lanOther, ...virtuals])]
+  if (preferredIp && ordered.includes(preferredIp)) {
+    return [preferredIp, ...ordered.filter((ip) => ip !== preferredIp)]
+  }
+  return ordered
+}
+
+function listBroadcastTargets(): string[] {
+  const targets = new Set<string>(['255.255.255.255'])
+  const nets = networkInterfaces()
+  for (const [name, addrs] of Object.entries(nets)) {
+    if (!addrs) continue
+    const lower = name.toLowerCase()
+    if (/tun|tap|utun|wintun|vpn|clash|mihomo|sing-box|wsl|vethernet|docker|vmware|vbox|hyper-v|loopback/i.test(lower)) continue
+    for (const addr of addrs) {
+      if (addr.family !== 'IPv4' || addr.internal) continue
+      if (addr.address.startsWith('169.254.') || addr.address.startsWith('198.18.')) continue
+      const bcast = computeBroadcastAddress(addr.address, addr.netmask)
+      if (bcast) targets.add(bcast)
+    }
+  }
+  return [...targets]
 }
 
 function parseCookies(header: string | undefined): Record<string, string> {
@@ -193,13 +262,62 @@ function clientIp(req: IncomingMessage): string {
   return raw.startsWith('::ffff:') ? raw.slice(7) : raw
 }
 
-function renderLoginHtml(): string {
+function formatConnectError(hostPort: string, err: unknown): string {
+  const port = hostPort.split(':')[1] || String(DEFAULT_PORT)
+  const msg = err instanceof Error ? err.message : String(err)
+  const causeCode = (err as { cause?: { code?: string }; code?: string })?.cause?.code ?? (err as { code?: string })?.code ?? ''
+  if (err instanceof Error && err.name === 'AbortError') {
+    return `连接 ${hostPort} 超时（8 秒无响应）：通常是主机 Windows 防火墙拦截了端口 ${port}，请在主机协作设置里点「一键放行防火墙」，或确认双方在同一局域网。`
+  }
+  if (causeCode === 'ECONNREFUSED' || /ECONNREFUSED/i.test(msg)) {
+    return `目标主机已可达，但端口 ${port} 未开启协作服务：请确认主机已开启「局域网协作」开关且端口号一致。`
+  }
+  if (causeCode === 'EHOSTUNREACH' || causeCode === 'ENETUNREACH' || /EHOSTUNREACH|ENETUNREACH/i.test(msg)) {
+    return `无法路由到 ${hostPort}：请确认双方连在同一个 Wi-Fi/局域网，且主机没有选错虚拟网卡 IP。`
+  }
+  return `无法连接到主机 ${hostPort}（请确认同局域网、已开启协作并放行防火墙）：${msg}`
+}
+
+export async function allowWindowsLanFirewall(port: number): Promise<LanFirewallResult> {
+  if (process.platform !== 'win32') {
+    return { ok: true, message: '当前系统无需配置 Windows 防火墙规则' }
+  }
+  const safePort = Math.max(1024, Math.min(65535, Math.floor(port)))
+  const psCmd = [
+    `$script = @'`,
+    `netsh advfirewall firewall delete rule name="Starisland LAN Collab" >$null 2>&1`,
+    `netsh advfirewall firewall delete rule name="Starisland LAN Discovery" >$null 2>&1`,
+    `netsh advfirewall firewall add rule name="Starisland LAN Collab" dir=in action=allow protocol=TCP localport=${safePort} profile=any`,
+    `netsh advfirewall firewall add rule name="Starisland LAN Discovery" dir=in action=allow protocol=UDP localport=${DISCOVERY_PORT} profile=any`,
+    `'@`,
+    `$p = Start-Process -FilePath "powershell.exe" -ArgumentList @("-NoProfile","-ExecutionPolicy","Bypass","-Command",$script) -Verb RunAs -PassThru -Wait`,
+    `exit $p.ExitCode`
+  ].join('\n')
+
+  return new Promise<LanFirewallResult>((resolveResult) => {
+    execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', psCmd], { timeout: 60_000 }, (err) => {
+      if (err) {
+        const msg = err.message || String(err)
+        if (/canceled|cancelled|1223|取消/i.test(msg)) {
+          resolveResult({ ok: false, error: '已取消管理员授权，防火墙规则未修改' })
+          return
+        }
+        resolveResult({ ok: false, error: `放行防火墙失败：${msg}` })
+        return
+      }
+      resolveResult({ ok: true, message: `已放行端口 TCP ${safePort} 与局域网发现 UDP ${DISCOVERY_PORT}` })
+    })
+  })
+}
+
+function renderLoginHtml(roomName: string): string {
+  const safeTitle = roomName.replace(/[<>&"]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[ch] ?? ch))
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Starisland · 局域网协作接入</title>
+  <title>${safeTitle} · Starisland 协作接入</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -220,7 +338,7 @@ function renderLoginHtml(): string {
     }
     .card {
       width: min(380px, 100%); background: var(--card); border: 1px solid var(--border);
-      border-radius: 14px; padding: 28px 24px; box-shadow: 0 18px 48px rgba(0,0,0,0.16);
+      border-radius: 14px; padding: 28px 24px; box-shadow: 0 18px 48px rgba(0,0,0,0.12);
     }
     h1 { margin: 0 0 6px; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
     p { margin: 0 0 20px; font-size: 13px; color: var(--muted); line-height: 1.5; }
@@ -240,14 +358,14 @@ function renderLoginHtml(): string {
 </head>
 <body>
   <form class="card" id="loginForm">
-    <h1>加入 Starisland 协作工作台</h1>
-    <p>输入你的协作昵称与访问口令，进入完整同步工作区（也可粘贴邀请链接进本地 Starisland 客户端直连）。</p>
-    <label for="nameInp">你的昵称（显示在在线列表与提问署名）</label>
+    <h1>加入「${safeTitle}」</h1>
+    <p>输入你的昵称和协作口令，即可进入实时同步的 Starisland 工作台。</p>
+    <label for="nameInp">你的昵称</label>
     <input id="nameInp" name="name" type="text" maxlength="24" placeholder="例如：策划-阿明" required autocomplete="nickname" />
     <label for="pinInp">协作口令（PIN）</label>
     <input id="pinInp" name="pin" type="password" maxlength="32" placeholder="主机显示的协作口令" required autocomplete="current-password" />
     <div class="err" id="errBox"></div>
-    <button type="submit" id="submitBtn">连接并进入 Starisland</button>
+    <button type="submit" id="submitBtn">连接并进入</button>
   </form>
   <script>
     const savedName = localStorage.getItem('antumi_lan_name') || '';
@@ -319,7 +437,6 @@ function renderLanBridgeScript(protocolVersion: number, appVersion: string): str
         wsUrl: proto + '//' + location.host + '/lan-rpc'
       };
     },
-    // Tells Starisland's renderer that files live on the host machine so folder pickers use Core's remote folder dialog!
     backendAccess: async () => ({
       where: { kind: 'ssh', host: location.host },
       filesHere: false
@@ -345,22 +462,160 @@ function renderLanBridgeScript(protocolVersion: number, appVersion: string): str
 })();\n`
 }
 
+/**
+ * Lightweight UDP LAN discovery service (port 18801).
+ * Broadcasts host availability (WITHOUT PIN) and discovers nearby Starisland hosts.
+ */
+export class LanDiscovery {
+  private readonly hostId = randomBytes(8).toString('hex')
+  private socket: UdpSocket | null = null
+  private beaconTimer: ReturnType<typeof setInterval> | null = null
+  private pruneTimer: ReturnType<typeof setInterval> | null = null
+  private readonly peers = new Map<string, LanDiscoveredPeer>()
+  private readonly listeners = new Set<() => void>()
+  private beaconSource: (() => Omit<DiscoveryBeacon, 'type' | 'hostId'> | null) | null = null
+
+  start(getBeacon: () => Omit<DiscoveryBeacon, 'type' | 'hostId'> | null): void {
+    this.beaconSource = getBeacon
+    if (this.socket) return
+    const sock = createSocket({ type: 'udp4', reuseAddr: true })
+    sock.on('error', () => {
+      // Discovery is best-effort; never crash the app on UDP errors.
+    })
+    sock.on('message', (msg, rinfo) => {
+      if (!rinfo.address) return
+      try {
+        const data = JSON.parse(msg.toString('utf8')) as Partial<DiscoveryBeacon>
+        if (data?.type !== 'starisland-lan-v1') return
+        if (!data.hostId || data.hostId === this.hostId) return
+        if (typeof data.port !== 'number' || data.port < 1024 || data.port > 65535) return
+        const ip = rinfo.address.startsWith('::ffff:') ? rinfo.address.slice(7) : rinfo.address
+        const prev = this.peers.get(data.hostId)
+        const next: LanDiscoveredPeer = {
+          hostId: data.hostId,
+          hostName: (typeof data.hostName === 'string' && data.hostName.trim() ? data.hostName.trim() : ip).slice(0, 32),
+          ip,
+          port: data.port,
+          collaboratorCount: typeof data.collaboratorCount === 'number' && data.collaboratorCount >= 0 ? data.collaboratorCount : 0,
+          access: data.access === 'readonly' ? 'readonly' : 'collaborate',
+          lastSeenAt: Date.now()
+        }
+        this.peers.set(data.hostId, next)
+        const changed = !prev || prev.ip !== next.ip || prev.port !== next.port || prev.hostName !== next.hostName || prev.collaboratorCount !== next.collaboratorCount || prev.access !== next.access
+        if (changed) this.notify()
+      } catch {
+        // Ignore malformed datagrams.
+      }
+    })
+    sock.bind(DISCOVERY_PORT, '0.0.0.0', () => {
+      try {
+        sock.setBroadcast(true)
+      } catch {}
+      this.sendBeacon()
+    })
+    this.socket = sock
+
+    this.beaconTimer = setInterval(() => this.sendBeacon(), DISCOVERY_INTERVAL_MS)
+    this.beaconTimer.unref?.()
+    this.pruneTimer = setInterval(() => this.pruneStale(), 4000)
+    this.pruneTimer.unref?.()
+  }
+
+  stop(): void {
+    if (this.beaconTimer) {
+      clearInterval(this.beaconTimer)
+      this.beaconTimer = null
+    }
+    if (this.pruneTimer) {
+      clearInterval(this.pruneTimer)
+      this.pruneTimer = null
+    }
+    if (this.socket) {
+      try {
+        this.socket.close()
+      } catch {}
+      this.socket = null
+    }
+    this.peers.clear()
+  }
+
+  onChanged(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  listPeers(): LanDiscoveredPeer[] {
+    const now = Date.now()
+    const live: LanDiscoveredPeer[] = []
+    for (const [id, peer] of this.peers.entries()) {
+      if (now - peer.lastSeenAt > DISCOVERY_STALE_MS) {
+        this.peers.delete(id)
+        continue
+      }
+      live.push(peer)
+    }
+    live.sort((a, b) => b.collaboratorCount - a.collaboratorCount || a.hostName.localeCompare(b.hostName))
+    return live
+  }
+
+  sendBeacon(): void {
+    const sock = this.socket
+    if (!sock || !this.beaconSource) return
+    const payload = this.beaconSource()
+    if (!payload) return
+    const frame = Buffer.from(JSON.stringify({
+      type: 'starisland-lan-v1',
+      hostId: this.hostId,
+      ...payload
+    } satisfies DiscoveryBeacon))
+    for (const target of listBroadcastTargets()) {
+      try {
+        sock.send(frame, 0, frame.length, DISCOVERY_PORT, target)
+      } catch {}
+    }
+  }
+
+  private pruneStale(): void {
+    const now = Date.now()
+    let removed = false
+    for (const [id, peer] of this.peers.entries()) {
+      if (now - peer.lastSeenAt > DISCOVERY_STALE_MS) {
+        this.peers.delete(id)
+        removed = true
+      }
+    }
+    if (removed) this.notify()
+  }
+
+  private notify(): void {
+    for (const fn of this.listeners) {
+      try {
+        fn()
+      } catch {}
+    }
+  }
+}
+
 export class LanCollabHost {
   private config: PersistedLanConfig = {
     enabled: true,
     port: DEFAULT_PORT,
     pin: generatePin(),
     access: 'collaborate',
-    tagSenderName: true
+    tagSenderName: true,
+    preferredIp: null,
+    roomName: defaultRoomName()
   }
   private server: Server | null = null
   private wss: WebSocketServer | null = null
   private state: 'off' | 'running' | 'failed' = 'off'
   private lastError: string | null = null
+  private hostFocus: LanFocusTarget | null = null
   private readonly sessions = new Map<string, CollaboratorSession>()
-  private readonly sseClients = new Set<ServerResponse>()
+  private readonly sseClients = new Map<ServerResponse, CollaboratorSession>()
   private readonly failedAttempts = new Map<string, { count: number; resetAt: number }>()
   private readonly statusListeners = new Set<(status: LanCollabStatus) => void>()
+  private readonly sessionsFile: string
 
   constructor(
     private readonly options: {
@@ -369,7 +624,9 @@ export class LanCollabHost {
       appVersion: string
       getCoreEndpoint: () => Promise<CoreEndpoint | null>
     }
-  ) {}
+  ) {
+    this.sessionsFile = join(dirname(options.configFile), 'lan-sessions.json')
+  }
 
   onStatusChanged(listener: (status: LanCollabStatus) => void): () => void {
     this.statusListeners.add(listener)
@@ -378,13 +635,54 @@ export class LanCollabHost {
 
   async init(): Promise<void> {
     await this.loadConfig()
+    await this.loadSessions()
     if (this.config.enabled) {
       await this.startServer()
     }
   }
 
-  status(selfRole: 'host' | 'collaborator' = 'host', selfName = '主机', savedNickname = ''): LanCollabStatus {
-    const ips = listPrivateIpv4()
+  discoveryBeacon(): Omit<DiscoveryBeacon, 'type' | 'hostId'> | null {
+    if (!this.config.enabled || this.state !== 'running') return null
+    let activeCount = 0
+    for (const s of this.sessions.values()) {
+      if (s.sockets.size > 0) activeCount += 1
+    }
+    return {
+      hostName: this.config.roomName,
+      port: this.config.port,
+      access: this.config.access,
+      collaboratorCount: activeCount
+    }
+  }
+
+  setFocus(raw: unknown): void {
+    const next = raw === null ? null : LanFocusTarget.safeParse(raw)
+    if (next !== null && !next.success) return
+    const value = next === null ? null : next.data
+    if (
+      this.hostFocus?.kind === value?.kind &&
+      this.hostFocus?.id === value?.id &&
+      this.hostFocus?.title === value?.title
+    ) {
+      return
+    }
+    this.hostFocus = value
+    this.broadcastStatus()
+  }
+
+  port(): number {
+    return this.config.port
+  }
+
+  status(
+    selfRole: 'host' | 'collaborator' = 'host',
+    selfName = '主机',
+    savedNickname = '',
+    discoveredPeers: LanDiscoveredPeer[] = [],
+    recentHosts: LanRecentHost[] = [],
+    disconnectReason: string | null = null
+  ): LanCollabStatus {
+    const ips = listPrivateIpv4(this.config.preferredIp)
     const urls = this.state === 'running' ? ips.map((ip) => `http://${ip}:${this.config.port}`) : []
     const inviteLinks = selfRole === 'host' && this.state === 'running'
       ? urls.map((u) => buildLanInviteLink(u, this.config.pin))
@@ -415,7 +713,14 @@ export class LanCollabHost {
       selfRole,
       selfName,
       remoteHost: null,
-      savedNickname
+      savedNickname,
+      hostName: this.config.roomName,
+      preferredIp: this.config.preferredIp,
+      hostFocus: this.hostFocus,
+      discoveredPeers,
+      recentHosts,
+      connectionState: 'connected',
+      disconnectReason
     }
   }
 
@@ -431,6 +736,8 @@ export class LanCollabHost {
     if (patch.port !== undefined) this.config.port = patch.port
     if (patch.access !== undefined) this.config.access = patch.access
     if (patch.tagSenderName !== undefined) this.config.tagSenderName = patch.tagSenderName
+    if (patch.preferredIp !== undefined) this.config.preferredIp = patch.preferredIp || null
+    if (patch.roomName !== undefined && patch.roomName.trim()) this.config.roomName = patch.roomName.trim().slice(0, 32)
     if (patch.regeneratePin) this.config.pin = generatePin()
     else if (patch.pin !== undefined && patch.pin.trim().length >= 4) this.config.pin = patch.pin.trim()
 
@@ -438,6 +745,7 @@ export class LanCollabHost {
 
     if (this.config.pin !== prevPin) {
       this.disconnectAllSessions('pin-changed')
+      await this.saveSessions()
     }
 
     if (!this.config.enabled) {
@@ -454,6 +762,7 @@ export class LanCollabHost {
   }
 
   kickCollaborator(id: string): LanCollabStatus {
+    let changed = false
     for (const [token, sess] of this.sessions.entries()) {
       if (sess.id === id) {
         for (const ws of sess.sockets) {
@@ -462,14 +771,16 @@ export class LanCollabHost {
           } catch {}
         }
         this.sessions.delete(token)
+        changed = true
       }
     }
+    if (changed) void this.saveSessions()
     this.broadcastStatus()
     return this.status()
   }
 
   async stop(): Promise<void> {
-    await this.stopServer()
+    await this.stopServer(false)
   }
 
   private async loadConfig(): Promise<void> {
@@ -484,6 +795,8 @@ export class LanCollabHost {
       if (typeof raw.pin === 'string' && raw.pin.length >= 4) this.config.pin = raw.pin
       if (raw.access === 'collaborate' || raw.access === 'readonly') this.config.access = raw.access
       if (typeof raw.tagSenderName === 'boolean') this.config.tagSenderName = raw.tagSenderName
+      if (typeof raw.preferredIp === 'string' || raw.preferredIp === null) this.config.preferredIp = raw.preferredIp
+      if (typeof raw.roomName === 'string' && raw.roomName.trim()) this.config.roomName = raw.roomName.trim().slice(0, 32)
     } catch {
       // Keep safe defaults on corrupt file.
     }
@@ -494,8 +807,43 @@ export class LanCollabHost {
       await mkdir(dirname(this.options.configFile), { recursive: true })
       await writeFile(this.options.configFile, JSON.stringify(this.config, null, 2), { encoding: 'utf8', mode: 0o600 })
     } catch (err) {
-      console.error('[antumi-lan] failed to persist config', err)
+      console.error('[starisland-lan] failed to persist config', err)
     }
+  }
+
+  private async loadSessions(): Promise<void> {
+    try {
+      if (!existsSync(this.sessionsFile)) return
+      const raw = JSON.parse(await readFile(this.sessionsFile, 'utf8')) as { pin?: string; sessions?: PersistedSessionRecord[] }
+      if (!raw || raw.pin !== this.config.pin || !Array.isArray(raw.sessions)) return
+      const cutoff = Date.now() - SESSION_TTL_MS
+      for (const rec of raw.sessions) {
+        if (!rec?.token || !rec.id || !rec.name || typeof rec.connectedAt !== 'number' || rec.connectedAt < cutoff) continue
+        this.sessions.set(rec.token, {
+          id: rec.id,
+          token: rec.token,
+          name: rec.name.slice(0, 24),
+          ip: rec.ip || '',
+          connectedAt: rec.connectedAt,
+          sockets: new Set()
+        })
+      }
+    } catch {
+      // Ignore corrupt session cache.
+    }
+  }
+
+  private async saveSessions(): Promise<void> {
+    try {
+      const cutoff = Date.now() - SESSION_TTL_MS
+      const list: PersistedSessionRecord[] = []
+      for (const s of this.sessions.values()) {
+        if (s.connectedAt < cutoff) continue
+        list.push({ id: s.id, token: s.token, name: s.name, ip: s.ip, connectedAt: s.connectedAt })
+      }
+      await mkdir(dirname(this.sessionsFile), { recursive: true })
+      await writeFile(this.sessionsFile, JSON.stringify({ pin: this.config.pin, sessions: list }, null, 2), { encoding: 'utf8', mode: 0o600 })
+    } catch {}
   }
 
   private disconnectAllSessions(reason: string): void {
@@ -516,9 +864,10 @@ export class LanCollabHost {
         fn(hostStatus)
       } catch {}
     })
-    for (const res of this.sseClients) {
+    for (const [res, collab] of this.sseClients.entries()) {
       try {
-        res.write(`event: status\ndata: ${JSON.stringify(this.status('collaborator', ''))}\n\n`)
+        const snap = { ...this.status('collaborator', collab.name), pin: '******' }
+        res.write(`event: status\ndata: ${JSON.stringify(snap)}\n\n`)
       } catch {
         this.sseClients.delete(res)
       }
@@ -556,7 +905,7 @@ export class LanCollabHost {
   private async startServer(): Promise<void> {
     const server = createServer((req, res) => {
       void this.handleHttp(req, res).catch((err) => {
-        console.error('[antumi-lan] HTTP error', err)
+        console.error('[starisland-lan] HTTP error', err)
         if (!res.headersSent) {
           res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' })
           res.end(JSON.stringify({ error: 'internal error' }))
@@ -600,9 +949,21 @@ export class LanCollabHost {
     })
   }
 
-  private async stopServer(): Promise<void> {
-    this.disconnectAllSessions('server-stopped')
-    for (const res of this.sseClients) {
+  private async stopServer(clearSessions = false): Promise<void> {
+    if (clearSessions) {
+      this.disconnectAllSessions('server-stopped')
+    } else {
+      // Keep persisted sessions so teammates auto-reconnect seamlessly after host restart!
+      for (const sess of this.sessions.values()) {
+        for (const ws of sess.sockets) {
+          try {
+            ws.close(1012, 'host restarting')
+          } catch {}
+        }
+        sess.sockets.clear()
+      }
+    }
+    for (const res of this.sseClients.keys()) {
       try {
         res.end()
       } catch {}
@@ -631,11 +992,32 @@ export class LanCollabHost {
     const upstream = new WebSocket(coreUrl(endpoint), { maxPayload: 8 * 1024 * 1024 })
     const queuedToCore: string[] = []
     let upstreamOpen = false
+    let alive = true
 
     collab.sockets.add(clientWs)
     this.broadcastStatus()
 
+    const heartbeat = setInterval(() => {
+      if (clientWs.readyState !== WebSocket.OPEN) return
+      if (!alive) {
+        try {
+          clientWs.terminate()
+        } catch {}
+        return
+      }
+      alive = false
+      try {
+        clientWs.ping()
+      } catch {}
+    }, WS_HEARTBEAT_MS)
+    heartbeat.unref?.()
+
+    clientWs.on('pong', () => {
+      alive = true
+    })
+
     const cleanup = () => {
+      clearInterval(heartbeat)
       if (collab.sockets.delete(clientWs)) {
         this.broadcastStatus()
       }
@@ -669,6 +1051,7 @@ export class LanCollabHost {
     upstream.on('error', () => cleanup())
 
     clientWs.on('message', (data) => {
+      alive = true
       const text = typeof data === 'string' ? data : data.toString('utf8')
       if (this.config.access === 'readonly') {
         try {
@@ -746,6 +1129,12 @@ export class LanCollabHost {
         this.sendJson(res, 401, { error: '协作口令（PIN）不正确' })
         return
       }
+      // Deduplicate stale idle session from same IP + same nickname so online list stays clean.
+      for (const [oldTok, oldSess] of this.sessions.entries()) {
+        if (oldSess.ip === ip && oldSess.name === name && oldSess.sockets.size === 0) {
+          this.sessions.delete(oldTok)
+        }
+      }
       const token = randomBytes(24).toString('hex')
       const session: CollaboratorSession = {
         id: randomBytes(8).toString('hex'),
@@ -756,11 +1145,12 @@ export class LanCollabHost {
         sockets: new Set()
       }
       this.sessions.set(token, session)
+      void this.saveSessions()
       this.broadcastStatus()
       this.sendJson(
         res,
         200,
-        { ok: true, id: session.id, name: session.name, token },
+        { ok: true, id: session.id, name: session.name, token, hostName: this.config.roomName },
         {
           'Set-Cookie': `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`
         }
@@ -778,6 +1168,7 @@ export class LanCollabHost {
           } catch {}
         }
         this.sessions.delete(collab.token)
+        void this.saveSessions()
         this.broadcastStatus()
       }
       this.sendJson(
@@ -795,7 +1186,6 @@ export class LanCollabHost {
         return
       }
       const st = this.status('collaborator', collab.name)
-      // Do not expose host PIN to remote collaborators
       this.sendJson(res, 200, { ...st, pin: '******' })
       return
     }
@@ -813,7 +1203,7 @@ export class LanCollabHost {
       })
       const snap = { ...this.status('collaborator', collab.name), pin: '******' }
       res.write(`event: status\ndata: ${JSON.stringify(snap)}\n\n`)
-      this.sseClients.add(res)
+      this.sseClients.set(res, collab)
       req.on('close', () => {
         this.sseClients.delete(res)
       })
@@ -835,10 +1225,9 @@ export class LanCollabHost {
       return
     }
 
-    // If unauthenticated, serve the minimalist LAN login portal
     if (!collab) {
       if (pathname === '/' || pathname === '/index.html') {
-        const html = renderLoginHtml()
+        const html = renderLoginHtml(this.config.roomName)
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
         res.end(html)
         return
@@ -848,7 +1237,6 @@ export class LanCollabHost {
       return
     }
 
-    // Authenticated: serve the exact built Starisland renderer static bundle!
     const rootDir = resolve(this.options.rendererDir)
     const relReq = pathname === '/' ? 'index.html' : normalize(pathname).replace(/^[/\\]+/, '')
     const fullPath = resolve(rootDir, relReq)
@@ -882,12 +1270,20 @@ export class LanCollabHost {
 
 type RemoteConnection = {
   hostPort: string
+  hostName: string
   httpOrigin: string
   wsOrigin: string
   port: number
+  pin: string
   token: string
   name: string
+  connectionState: 'connected' | 'reconnecting' | 'disconnected'
   lastStatus: LanCollabStatus | null
+}
+
+type PersistedClientState = {
+  nickname?: string
+  recentHosts?: LanRecentHost[]
 }
 
 function defaultSystemNickname(): string {
@@ -902,6 +1298,8 @@ export class LanCollabRemoteClient {
   private active: RemoteConnection | null = null
   private pollTimer: ReturnType<typeof setInterval> | null = null
   private savedNickname = defaultSystemNickname()
+  private recentHosts: LanRecentHost[] = []
+  private lastDisconnectReason: string | null = null
   private readonly listeners = new Set<(status: LanCollabStatus | null) => void>()
 
   constructor(
@@ -914,18 +1312,31 @@ export class LanCollabRemoteClient {
   async init(): Promise<void> {
     try {
       if (existsSync(this.options.clientFile)) {
-        const raw = JSON.parse(await readFile(this.options.clientFile, 'utf8')) as { nickname?: string }
+        const raw = JSON.parse(await readFile(this.options.clientFile, 'utf8')) as PersistedClientState
         if (typeof raw.nickname === 'string' && raw.nickname.trim()) {
           this.savedNickname = raw.nickname.trim().slice(0, 24)
         }
+        if (Array.isArray(raw.recentHosts)) {
+          this.recentHosts = raw.recentHosts
+            .filter((each): each is LanRecentHost => Boolean(each?.hostPort && each?.pin))
+            .slice(0, MAX_RECENT_HOSTS)
+        }
       }
     } catch {
-      // keep default nickname
+      // keep defaults
     }
   }
 
   nickname(): string {
     return this.savedNickname
+  }
+
+  recent(): LanRecentHost[] {
+    return [...this.recentHosts]
+  }
+
+  disconnectReason(): string | null {
+    return this.lastDisconnectReason
   }
 
   isActive(): boolean {
@@ -956,15 +1367,21 @@ export class LanCollabRemoteClient {
     }
   }
 
-  status(): LanCollabStatus | null {
+  status(discoveredPeers: LanDiscoveredPeer[] = []): LanCollabStatus | null {
     if (!this.active) return null
-    if (this.active.lastStatus) {
+    const base = this.active.lastStatus
+    if (base) {
       return {
-        ...this.active.lastStatus,
+        ...base,
         selfRole: 'collaborator',
         selfName: this.active.name,
         remoteHost: this.active.hostPort,
-        savedNickname: this.savedNickname
+        hostName: base.hostName || this.active.hostName,
+        savedNickname: this.savedNickname,
+        discoveredPeers,
+        recentHosts: this.recent(),
+        connectionState: this.active.connectionState,
+        disconnectReason: null
       }
     }
     return {
@@ -981,63 +1398,73 @@ export class LanCollabRemoteClient {
       selfRole: 'collaborator',
       selfName: this.active.name,
       remoteHost: this.active.hostPort,
-      savedNickname: this.savedNickname
+      hostName: this.active.hostName,
+      preferredIp: null,
+      hostFocus: null,
+      savedNickname: this.savedNickname,
+      discoveredPeers,
+      recentHosts: this.recent(),
+      connectionState: this.active.connectionState,
+      disconnectReason: null
     }
+  }
+
+  async forgetRecent(hostPort: string): Promise<void> {
+    this.recentHosts = this.recentHosts.filter((each) => each.hostPort !== hostPort)
+    await this.saveClientState()
+    this.emit(this.status())
   }
 
   async join(raw: unknown): Promise<LanCollabJoinResult> {
     const parsedReq = LanCollabJoinRequest.safeParse(raw)
     if (!parsedReq.success) {
-      return { ok: false, error: '请粘贴有效的邀请链接并填写你的协作昵称' }
+      return { ok: false, error: '请填写有效的房间地址并输入你的协作昵称' }
     }
     const { invite, name } = parsedReq.data
     const link = parseLanInviteLink(invite)
     if (!link) {
-      return { ok: false, error: '无法识别该邀请链接，请粘贴如 starisland://join?host=...&pin=... 的链接' }
+      return { ok: false, error: '无法识别该地址，请直接点选在线主机或粘贴如 starisland://join?host=...&pin=... 的链接' }
     }
-    const pin = (parsedReq.data.pin?.trim() || link.pin || '').trim()
+    // Auto-fill saved PIN if user is reconnecting to a known host without typing PIN again.
+    const savedHost = this.recentHosts.find((each) => each.hostPort === link.hostPort)
+    const pin = (parsedReq.data.pin?.trim() || link.pin || savedHost?.pin || '').trim()
     if (!pin) {
-      return { ok: false, error: '链接中未包含协作口令（PIN），请补充填写主机口令' }
+      return { ok: false, error: '请输入该主机的协作口令（PIN）' }
     }
 
     try {
-      const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(), 8000)
-      let res: Response
-      try {
-        res = await fetch(`${link.httpOrigin}/lan-api/login`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, pin }),
-          signal: controller.signal
-        })
-      } finally {
-        clearTimeout(timer)
-      }
-      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>
-      if (!res.ok || typeof data.token !== 'string' || !data.token) {
-        return {
-          ok: false,
-          error: typeof data.error === 'string' && data.error ? data.error : `连接被拒绝 (HTTP ${res.status})`
-        }
+      const loginData = await this.loginRequest(link.httpOrigin, name, pin, 8000)
+      if (!loginData.ok) {
+        return { ok: false, error: loginData.error }
       }
 
       if (this.active) {
         await this.logoutRemoteQuietly(this.active)
       }
       this.stopPolling()
+      this.lastDisconnectReason = null
 
+      const resolvedHostName = loginData.hostName || parsedReq.data.hostName?.trim() || savedHost?.hostName || link.hostPort.split(':')[0] || link.hostPort
       this.savedNickname = name
-      await this.saveNickname(name)
+      this.recordRecentHost({
+        hostPort: link.hostPort,
+        hostName: resolvedHostName,
+        pin,
+        lastConnectedAt: Date.now()
+      })
+      await this.saveClientState()
 
       const portNum = Number(link.hostPort.split(':')[1]) || DEFAULT_PORT
       this.active = {
         hostPort: link.hostPort,
+        hostName: resolvedHostName,
         httpOrigin: link.httpOrigin,
         wsOrigin: link.wsOrigin,
         port: portNum,
-        token: data.token,
+        pin,
+        token: loginData.token,
         name,
+        connectionState: 'connected',
         lastStatus: null
       }
 
@@ -1050,14 +1477,14 @@ export class LanCollabRemoteClient {
       this.options.onWorkspaceSwitched()
       return { ok: true, host: link.hostPort, name }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      return { ok: false, error: `无法连接到主机 ${link.hostPort}（请确认处于同一局域网且主机已开启协作）：${msg}` }
+      return { ok: false, error: formatConnectError(link.hostPort, err) }
     }
   }
 
-  async leave(): Promise<void> {
+  async leave(reason: string | null = null): Promise<void> {
     const prev = this.active
     this.active = null
+    this.lastDisconnectReason = reason
     this.stopPolling()
     if (prev) {
       await this.logoutRemoteQuietly(prev)
@@ -1077,33 +1504,106 @@ export class LanCollabRemoteClient {
     }
   }
 
+  private async loginRequest(
+    httpOrigin: string,
+    name: string,
+    pin: string,
+    timeoutMs: number
+  ): Promise<{ ok: true; token: string; hostName: string } | { ok: false; error: string }> {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
+    try {
+      const res = await fetch(`${httpOrigin}/lan-api/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, pin }),
+        signal: controller.signal
+      })
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>
+      if (!res.ok || typeof data.token !== 'string' || !data.token) {
+        return {
+          ok: false,
+          error: typeof data.error === 'string' && data.error ? data.error : `连接被拒绝 (HTTP ${res.status})`
+        }
+      }
+      const hostName = typeof data.hostName === 'string' ? data.hostName.trim() : ''
+      return { ok: true, token: data.token, hostName }
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
   private async pollOnce(): Promise<void> {
     const cur = this.active
     if (!cur) return
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 3500)
     try {
       const res = await fetch(`${cur.httpOrigin}/lan-api/status?lan_token=${encodeURIComponent(cur.token)}`, {
-        cache: 'no-store'
+        cache: 'no-store',
+        signal: controller.signal
       })
       if (res.status === 401) {
-        // Kicked or host PIN changed -> revert back to local workspace gracefully
+        // Host may have restarted and cleared memory sessions: silently re-authenticate with saved PIN first!
+        try {
+          const renewed = await this.loginRequest(cur.httpOrigin, cur.name, cur.pin, 5000)
+          if (renewed.ok && this.active === cur) {
+            cur.token = renewed.token
+            cur.connectionState = 'connected'
+            if (renewed.hostName) cur.hostName = renewed.hostName
+            this.emit(this.status())
+            this.options.onWorkspaceSwitched()
+            return
+          }
+        } catch {
+          // Network hiccup during renewal; stay in reconnecting state instead of kicking user out!
+          if (this.active === cur && cur.connectionState !== 'reconnecting') {
+            cur.connectionState = 'reconnecting'
+            this.emit(this.status())
+          }
+          return
+        }
+        // PIN truly changed or host kicked this collaborator -> return to local workspace with clear reason.
         if (this.active === cur) {
           this.active = null
+          this.lastDisconnectReason = '主机已更换协作口令或已将你移出，已自动返回本地工作台'
           this.stopPolling()
           this.emit(null)
           this.options.onWorkspaceSwitched()
         }
         return
       }
-      if (!res.ok) return
+      if (!res.ok) {
+        if (this.active === cur && cur.connectionState !== 'reconnecting') {
+          cur.connectionState = 'reconnecting'
+          this.emit(this.status())
+        }
+        return
+      }
       const json = await res.json().catch(() => null)
       const parsed = LanCollabStatus.safeParse(json)
       if (parsed.success && this.active === cur) {
+        cur.connectionState = 'connected'
+        if (parsed.data.hostName) cur.hostName = parsed.data.hostName
         cur.lastStatus = parsed.data
         this.emit(this.status())
       }
     } catch {
-      // Transient network hiccup; WebSocket reconnect handles transport.
+      // Transient host restart or Wi-Fi hiccup: show gentle reconnecting banner instead of kicking out.
+      if (this.active === cur && cur.connectionState !== 'reconnecting') {
+        cur.connectionState = 'reconnecting'
+        this.emit(this.status())
+      }
+    } finally {
+      clearTimeout(timer)
     }
+  }
+
+  private recordRecentHost(entry: LanRecentHost): void {
+    this.recentHosts = [
+      entry,
+      ...this.recentHosts.filter((each) => each.hostPort !== entry.hostPort)
+    ].slice(0, MAX_RECENT_HOSTS)
   }
 
   private emit(status: LanCollabStatus | null): void {
@@ -1122,10 +1622,14 @@ export class LanCollabRemoteClient {
     } catch {}
   }
 
-  private async saveNickname(nickname: string): Promise<void> {
+  private async saveClientState(): Promise<void> {
     try {
       await mkdir(dirname(this.options.clientFile), { recursive: true })
-      await writeFile(this.options.clientFile, JSON.stringify({ nickname }, null, 2), { encoding: 'utf8', mode: 0o600 })
+      const payload: PersistedClientState = {
+        nickname: this.savedNickname,
+        recentHosts: this.recentHosts
+      }
+      await writeFile(this.options.clientFile, JSON.stringify(payload, null, 2), { encoding: 'utf8', mode: 0o600 })
     } catch {}
   }
 }

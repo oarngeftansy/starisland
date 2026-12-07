@@ -40,7 +40,7 @@ import { WallpaperStore } from './wallpaper-store'
 import { WALLPAPER_DIALOG_EXTENSIONS, WALLPAPER_SCHEME, MAX_WALLPAPER_BYTES } from '../shared/wallpaper'
 import { VISUALIZATION_SCHEME } from '../shared/visualization-policy'
 import { previewHtml } from './preview-html'
-import { LanCollabHost, LanCollabRemoteClient } from './lan-collab'
+import { allowWindowsLanFirewall, LanCollabHost, LanCollabRemoteClient, LanDiscovery } from './lan-collab'
 
 // The built-in browser: its tabs live here, in main, so a window closing or its renderer going
 // never touches a page an agent is on. The slot puts the one on show into the window that asked.
@@ -66,6 +66,7 @@ const backend = new AppBackend({
 const uiText = (en: string, zh: string): string => uiLocale === 'en' ? en : zh
 const PRELOAD = join(__dirname, '../preload/index.js')
 
+const lanDiscovery = new LanDiscovery()
 const lanRemote = new LanCollabRemoteClient({
   clientFile: join(app.getPath('userData'), 'lan-client.json'),
   onWorkspaceSwitched: () => {
@@ -80,19 +81,23 @@ const lanCollab = new LanCollabHost({
   appVersion: app.getVersion(),
   getCoreEndpoint: () => backend.coreEndpoint()
 })
-const currentLanCollabStatus = () => lanRemote.status() ?? lanCollab.status('host', '主机', lanRemote.nickname())
+const currentLanCollabStatus = () => {
+  const peers = lanDiscovery.listPeers()
+  return lanRemote.status(peers) ?? lanCollab.status('host', '主机', lanRemote.nickname(), peers, lanRemote.recent(), lanRemote.disconnectReason())
+}
 const activeCoreEndpoint = async () => lanRemote.coreEndpoint() ?? backend.coreEndpoint()
 
-lanCollab.onStatusChanged(() => {
-  if (!lanRemote.isActive() && mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
-    mainWindow.webContents.send('antumi:lan-collab-changed', currentLanCollabStatus())
-  }
-})
-lanRemote.onStatusChanged(() => {
+const pushLanStatus = () => {
   if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
     mainWindow.webContents.send('antumi:lan-collab-changed', currentLanCollabStatus())
   }
+}
+lanCollab.onStatusChanged(() => {
+  lanDiscovery.sendBeacon()
+  if (!lanRemote.isActive()) pushLanStatus()
 })
+lanRemote.onStatusChanged(() => pushLanStatus())
+lanDiscovery.onChanged(() => pushLanStatus())
 
 let tray: Tray | null = null
 let appQuitting = false
@@ -1089,6 +1094,19 @@ ipcMain.handle('antumi:lan-collab-logout', async (event) => {
   if (!fromMain(event.sender)) return
   await lanRemote.leave()
 })
+ipcMain.handle('antumi:lan-collab-forget-recent', async (event, hostPort: unknown) => {
+  if (!fromMain(event.sender) || typeof hostPort !== 'string') return currentLanCollabStatus()
+  await lanRemote.forgetRecent(hostPort)
+  return currentLanCollabStatus()
+})
+ipcMain.on('antumi:lan-collab-focus', (event, focus: unknown) => {
+  if (!fromMain(event.sender) || lanRemote.isActive()) return
+  lanCollab.setFocus(focus)
+})
+ipcMain.handle('antumi:lan-collab-firewall', async (event) => {
+  if (!fromMain(event.sender)) return { ok: false, error: '无效窗口调用' }
+  return allowWindowsLanFirewall(lanCollab.port())
+})
 
 // How often a daemon an update left running, busy at launch, is asked again whether it can go,
 // and a daemon that is gone is started again.
@@ -1147,7 +1165,9 @@ void app.whenReady().then(async () => {
     }
   }
   void backend.start().then(() => {
-    void lanCollab.init().catch((error: unknown) => console.error('[antumi] LAN collaboration host did not start', error))
+    void lanCollab.init().then(() => {
+      lanDiscovery.start(() => (lanRemote.isActive() ? null : lanCollab.discoveryBeacon()))
+    }).catch((error: unknown) => console.error('[starisland] LAN collaboration host did not start', error))
     return browserServer()
   }).catch(() => null).then((remote) => startBrowserHost(slot, backend.browserHostFile(), confirmLeavePage, remote).then(
     (host) => {
@@ -1183,6 +1203,7 @@ app.on('before-quit', (event) => {
   panelWindows.beginQuit()
   updater?.stop()
   lanRemote.stop()
+  lanDiscovery.stop()
   void lanCollab.stop()
   backend.stop()
   if (browserShuttingDown || !browserHost) return
