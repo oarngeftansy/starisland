@@ -13,7 +13,7 @@ import { readJsonIfExists, writePrivateJson } from '@antumi/protocol/node'
 // worktrees that provably hold nothing go a week after their conversation was put away; the
 // resets services announce for everyone shown with the usage; every agent on until the desktop says
 // otherwise; worktrees under Starisland's home. Each field falls back on its own, so one bad value resets nothing else.
-export const DEFAULT_AGENT_CONCURRENCY = 6
+export const DEFAULT_AGENT_CONCURRENCY = 10
 const DEFAULTS = {
   agentProxy: DEFAULT_AGENT_PROXY_SETTINGS,
   promptSuggestions: true,

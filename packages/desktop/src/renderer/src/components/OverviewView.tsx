@@ -9,6 +9,7 @@ import {
   setSchedulesOpen, setSettingsOpen, setTaskInspectorTab, showView, useDashboardSupported, useOverview, useCore, type OverviewFilter
 } from '../core-store'
 import { DashboardPanel } from './DashboardPanel'
+import { ProjectProgressBoard } from './ProjectProgressBoard'
 import { Segmented } from './SettingsControls'
 import { addQuote } from '../chat-quotes'
 import { useAllTodos, useTodoOverviewShown } from '../conversation-todos'
@@ -452,7 +453,8 @@ export function OverviewView() {
         <div>{tr('OverviewView.chatSummariesFailedToLoadItemsMayBe', { value1: <span className="muted">{error}</span> })}</div>
         <button type="button" className="button ghost" disabled={!connected || loading} onClick={() => void refreshAttentionSummaries()}>{t('ChatContextMenu.retry')}</button><SupportActions error={error} />
       </div>}
-      <div className="overview-kpis" role="group" aria-label={t('OverviewView.workScope')} data-count={ranges.length}>
+      <ProjectProgressBoard allTodos={allTodos} now={now} />
+      <div className="overview-kpis overview-kpis-compact" role="group" aria-label={t('OverviewView.workScope')} data-count={ranges.length}>
         {ranges.map(({ value, label }) => <button type="button" key={value} className="overview-kpi" aria-pressed={filter === value}
           aria-label={`${label} ${counts[value]}`} data-waiting={value === 'mine' && data.counts.mine > 0 ? '' : undefined}
           onClick={() => {

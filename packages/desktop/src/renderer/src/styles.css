@@ -12620,3 +12620,570 @@ button.squad-member-main { cursor: pointer; }
   color: var(--accent);
   font-weight: 500;
 }
+
+/* ============================================================================
+   v0.26.0 · 会话顶部极简折叠进度条 & 首页全项目可视化进度看板
+   所有新增 SVG 显式锁死尺寸，防止图标撑爆布局
+   ============================================================================ */
+
+.squad-progress-strip {
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 88%, var(--palette-bg));
+}
+
+.squad-progress-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 14px;
+}
+
+.squad-progress-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.squad-progress-toggle:hover .squad-progress-caret {
+  color: var(--text);
+}
+
+.squad-progress-track {
+  flex-shrink: 0;
+  width: 64px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--fill-2, color-mix(in srgb, var(--text) 10%, transparent));
+  overflow: hidden;
+  display: flex;
+}
+
+.squad-progress-seg {
+  height: 100%;
+  transition: width 220ms ease;
+}
+.squad-progress-seg.is-done { background: #22c55e; }
+.squad-progress-seg.is-active { background: var(--accent); }
+.squad-progress-seg.is-failed { background: #ef4444; }
+
+.squad-progress-count {
+  flex-shrink: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.squad-progress-parallel {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.squad-progress-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.squad-progress-caret {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  color: var(--text-3);
+  transition: color 120ms ease;
+}
+
+.squad-progress-resume {
+  flex-shrink: 0;
+  padding: 2px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.squad-progress-resume:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.squad-progress-body {
+  padding: 6px 14px 10px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.squad-progress-roster {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.squad-progress-member {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: border-color 120ms ease, color 120ms ease;
+}
+
+.squad-progress-member:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.squad-progress-member:hover:not(:disabled),
+.squad-progress-member[data-selected] {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+  color: var(--text);
+}
+
+.squad-progress-member svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.squad-progress-member-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border-2);
+  flex-shrink: 0;
+}
+.squad-progress-member[data-state='running'] .squad-progress-member-dot,
+.squad-progress-member[data-state='starting'] .squad-progress-member-dot { background: var(--accent); }
+.squad-progress-member[data-state='awaiting'] .squad-progress-member-dot { background: #f59e0b; }
+.squad-progress-member[data-state='queued'] .squad-progress-member-dot { background: var(--text-3); }
+
+.squad-progress-empty {
+  margin: 2px 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.squad-progress-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.squad-progress-item-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.squad-progress-item-btn:hover:not(:disabled),
+.squad-progress-item[data-selected] .squad-progress-item-btn {
+  background: var(--surface-muted);
+}
+
+.squad-progress-item-btn:disabled {
+  cursor: default;
+}
+
+.squad-progress-status {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--border-2);
+}
+.squad-progress-status[data-state='completed'] { background: #22c55e; }
+.squad-progress-status[data-state='running'],
+.squad-progress-status[data-state='starting'] { background: var(--accent); }
+.squad-progress-status[data-state='awaiting'] { background: #f59e0b; }
+.squad-progress-status[data-state='failed'] { background: #ef4444; }
+
+.squad-progress-agent {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.squad-progress-agent svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.squad-progress-who {
+  flex-shrink: 0;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.squad-progress-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.squad-progress-meta {
+  flex-shrink: 0;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.squad-progress-time {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+
+/* 首页全项目可视化进度看板 */
+.project-board {
+  margin-bottom: 18px;
+}
+
+.project-board-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.project-board-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.project-board-sub {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.project-board-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+}
+
+.project-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  transition: border-color 140ms ease;
+}
+
+.project-card:hover {
+  border-color: var(--border-2);
+}
+
+.project-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.project-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.project-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.project-card-icon svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.project-card-title h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-card-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.project-card-status {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.project-card-status[data-status='running'] { color: var(--accent); }
+.project-card-status[data-status='awaiting'] { color: #d97706; }
+.project-card-status[data-status='paused'] { color: #d97706; }
+.project-card-status[data-status='done'] { color: #16a34a; }
+
+.project-card-time {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.project-card-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.project-card-bar {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--fill-2, color-mix(in srgb, var(--text) 8%, transparent));
+  overflow: hidden;
+  display: flex;
+}
+
+.project-card-seg {
+  height: 100%;
+  transition: width 240ms ease;
+}
+.project-card-seg.is-done { background: #22c55e; }
+.project-card-seg.is-active { background: var(--accent); }
+.project-card-seg.is-failed { background: #ef4444; }
+
+.project-card-metrics {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.project-card-pct {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.project-card-breakdown {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.project-card-workers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.project-worker-pill {
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.project-worker-pill:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+.project-worker-pill svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.project-worker-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+.project-worker-pill[data-state='awaiting'] .project-worker-dot { background: #f59e0b; }
+
+.project-worker-name {
+  flex-shrink: 0;
+  font-weight: 500;
+}
+
+.project-worker-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.project-card-milestones {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.project-milestone-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.project-milestone-btn:hover {
+  background: var(--surface-muted);
+}
+
+.project-milestone-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--border-2);
+}
+.project-milestone-dot[data-state='completed'] { background: #22c55e; }
+.project-milestone-dot[data-state='running'] { background: var(--accent); }
+.project-milestone-dot[data-state='failed'] { background: #ef4444; }
+.project-milestone-dot[data-state='todo'] { background: #f59e0b; }
+
+.project-milestone-who {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.project-milestone-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.project-card-foot {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.project-card-counts {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.project-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.project-card-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.project-card-link:hover {
+  color: var(--text);
+}
+
+.project-card-link.is-primary {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.overview-kpis-compact .overview-kpi {
+  padding: 10px 12px;
+}
+
+.overview-kpis-compact .overview-kpi-value {
+  font-size: 20px;
+}

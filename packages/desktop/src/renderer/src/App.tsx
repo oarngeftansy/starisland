@@ -208,6 +208,7 @@ export function App() {
                   </button>
                 </div>
               )}
+              <OverviewEntry />
               <EnvironmentNotice />
               <BackendLocationNotice />
               <ConversationList />
@@ -224,7 +225,6 @@ export function App() {
                   </button>
                   {toolsExpanded && (
                     <div className="sidebar-tools-body">
-                      <OverviewEntry />
                       <InboxEntry />
                       <RoutinesEntry />
                       <PluginPageEntries />

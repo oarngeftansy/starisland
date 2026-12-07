@@ -18,6 +18,7 @@ import { DEFAULT_SIDE_PANEL_RATIO } from './side-panel-size'
 import { SourceLink } from './SourceLink'
 import { StatusIcon } from './StatusIcon'
 import { showSquadRun, useSquadRuns } from '../squads'
+import { SquadProgressStrip } from './SquadProgressStrip'
 import { TaskInspector } from './TaskInspector'
 import { TaskAlerts } from './TaskAlerts'
 import { TaskToolbar } from './TaskActions'
@@ -181,6 +182,13 @@ export function TaskChat({ taskId }: { taskId: string }) {
         )}
         <TaskToolbar task={task} view="chat" />
       </header>
+      {runs[0] && (
+        <SquadProgressStrip
+          run={runs[0]}
+          activeConversationId={memberChatId}
+          onOpenMember={setMemberChatId}
+        />
+      )}
       {memberChatId && <div className="squad-member-nav"><button type="button" className="button ghost" onClick={() => setMemberChatId(null)}>{t('TaskChat.backToLeader')}</button><span>{memberConversation?.title ?? t('TaskChat.loadingMemberConversation')}</span></div>}
       <div className="terminal-body">
         {memberChatId ? (
