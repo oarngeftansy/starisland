@@ -285,19 +285,19 @@ export function ProjectProgressBoard({
         0
       )
 
-      // 若项目没有工单也没有待办，按任务完成度估算
-      const fallbackTotal = workTotal === 0 && todoTotal === 0 ? sortedTasks.length : 0
-      const fallbackDone = fallbackTotal > 0 ? sortedTasks.filter((t) => t.status === 'done' || t.status === 'review').length : 0
-      const doneUnits = workDone + todoDone + fallbackDone
-      const totalUnits = workTotal + todoTotal + fallbackTotal
-      const activeUnits = workActive + (workers.length > 0 && workActive === 0 ? 1 : 0)
+      // 只有有明确总步数的「待办清单」才用于画百分比进度条，不再把动态累加的派单工单数掺进百分比
+      const doneUnits = todoDone
+      const totalUnits = todoTotal
+      const activeUnits = 0
 
+      const hasReviewTask = sortedTasks.some((t) => t.status === 'review')
       const status: ProjectSummary['status'] =
         hasAwaiting ? 'awaiting'
           : workers.length > 0 || workActive > 0 ? 'running'
             : hasPausedRun ? 'paused'
-              : totalUnits > 0 && doneUnits === totalUnits ? 'done'
-                : 'idle'
+              : hasReviewTask ? 'awaiting'
+                : todoTotal > 0 && todoDone === todoTotal ? 'done'
+                  : 'idle'
 
       // 优先排正在进行/失败/排队，其次未完成待办，最后最近完成的
       const rank = (s: MilestoneItem['state']) => (s === 'running' ? 0 : s === 'failed' ? 1 : s === 'queued' ? 2 : s === 'todo' ? 3 : 4)
@@ -381,12 +381,12 @@ export function ProjectProgressBoard({
       </div>
       <div className="project-board-grid">
         {projects.map((project) => {
-          const pct = project.totalUnits > 0 ? Math.round((project.doneUnits / project.totalUnits) * 100) : 0
-          const activePct = project.totalUnits > 0 ? Math.min(100 - pct, Math.round((project.activeUnits / project.totalUnits) * 100)) : 0
-          const failedPct = project.totalUnits > 0 ? Math.min(100 - pct - activePct, Math.round((project.failedUnits / project.totalUnits) * 100)) : 0
-          const breakdown = [
-            project.workTotal > 0 ? `工单 ${project.workDone}/${project.workTotal}` : null,
-            project.todoTotal > 0 ? `待办 ${project.todoDone}/${project.todoTotal}` : null
+          const hasTodoProgress = project.todoTotal > 0
+          const pct = hasTodoProgress ? Math.round((project.todoDone / project.todoTotal) * 100) : 0
+          const summaryBits = [
+            project.workDone > 0 ? `已交付 ${project.workDone} 项工单` : null,
+            project.failedUnits > 0 ? `${project.failedUnits} 项失败` : null,
+            hasTodoProgress ? `待办 ${project.todoDone}/${project.todoTotal}` : null
           ].filter(Boolean).join(' · ')
           const metaParts = [
             project.taskCount > 0 ? `${project.taskCount} 任务` : null,
@@ -406,17 +406,21 @@ export function ProjectProgressBoard({
                 </div>
               </header>
 
-              <div className="project-card-progress">
-                <div className="project-card-bar" aria-hidden="true">
-                  {pct > 0 && <span className="project-card-seg is-done" style={{ width: `${pct}%` }} />}
-                  {activePct > 0 && <span className="project-card-seg is-active" style={{ width: `${activePct}%` }} />}
-                  {failedPct > 0 && <span className="project-card-seg is-failed" style={{ width: `${failedPct}%` }} />}
+              {hasTodoProgress ? (
+                <div className="project-card-progress">
+                  <div className="project-card-bar" aria-hidden="true">
+                    {pct > 0 && <span className="project-card-seg is-done" style={{ width: `${pct}%` }} />}
+                  </div>
+                  <div className="project-card-metrics">
+                    <span className="project-card-pct">待办 {pct}%</span>
+                    <span className="project-card-breakdown">{summaryBits}</span>
+                  </div>
                 </div>
+              ) : summaryBits ? (
                 <div className="project-card-metrics">
-                  <span className="project-card-pct">{project.totalUnits > 0 ? `${pct}%` : '—'}</span>
-                  <span className="project-card-breakdown">{breakdown || (project.totalUnits > 0 ? `进度 ${project.doneUnits}/${project.totalUnits}` : '暂无拆解工单')}</span>
+                  <span className="project-card-breakdown">{summaryBits}</span>
                 </div>
-              </div>
+              ) : null}
 
               {project.workers.length > 0 && (
                 <div className="project-card-workers">

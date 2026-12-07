@@ -12,7 +12,7 @@ function shortMemberName(name: string): string {
 
 function workStatusLabel(work: SquadWork): string {
   switch (work.state) {
-    case 'completed': return '已完成'
+    case 'completed': return '已交付'
     case 'running': return '进行中'
     case 'starting': return '启动中'
     case 'awaiting': return '待确认'
@@ -38,7 +38,6 @@ export function SquadProgressStrip({
 
   const members = useMemo(() => memberProgress(run, conversations), [run, conversations])
   const effectiveWorks = useMemo(() => {
-    // 被成功重试替代掉的旧失败/取消单不计入主进度分母，让进度条更真实干净
     const retiredIds = new Set(run.works.map((work) => work.retryOf).filter(Boolean))
     return run.works.filter((work) => !retiredIds.has(work.id))
   }, [run.works])
@@ -47,7 +46,6 @@ export function SquadProgressStrip({
   const completedCount = useMemo(() => effectiveWorks.filter((work) => work.state === 'completed').length, [effectiveWorks])
   const failedCount = useMemo(() => effectiveWorks.filter((work) => work.state === 'failed').length, [effectiveWorks])
   const queuedCount = useMemo(() => effectiveWorks.filter((work) => work.state === 'queued').length, [effectiveWorks])
-  const totalCount = effectiveWorks.length
 
   useEffect(() => {
     if (activeWorks.length === 0) return
@@ -55,37 +53,52 @@ export function SquadProgressStrip({
     return () => window.clearInterval(timer)
   }, [activeWorks.length])
 
-  const donePct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0
-  const activePct = totalCount > 0 ? Math.round((activeWorks.length / totalCount) * 100) : 0
-  const failedPct = totalCount > 0 ? Math.round((failedCount / totalCount) * 100) : 0
+  const stripTone: 'running' | 'awaiting' | 'failed' | 'done' | 'idle' = useMemo(() => {
+    if (run.state === 'paused' || activeWorks.some((w) => w.state === 'awaiting')) return 'awaiting'
+    if (activeWorks.length > 0) return 'running'
+    if (failedCount > 0) return 'failed'
+    if (run.state === 'review' || completedCount > 0) return 'done'
+    return 'idle'
+  }, [run.state, activeWorks, failedCount, completedCount])
 
-  const liveSummary = useMemo(() => {
-    if (run.state === 'paused') return '团队当前已暂停，点击右侧恢复继续推进'
-    if (activeWorks.length > 0) {
-      const firstWork = activeWorks[0]
-      if (activeWorks.length === 1 && firstWork) {
-        const member = run.squad.members.find((each) => each.id === firstWork.memberId)
-        const conv = firstWork.conversationId ? conversations[firstWork.conversationId] : undefined
-        const doing = doingText(conv?.chat?.doing)
-        const headline = workHeadline(firstWork.instruction)
-        const name = member ? shortMemberName(member.name) : '成员'
-        return `${name} · ${doing || headline}`
-      }
+  const primaryLabel = useMemo(() => {
+    if (run.state === 'paused') return '已暂停'
+    if (activeWorks.length === 1) {
+      const work = activeWorks[0]
+      const member = work ? run.squad.members.find((each) => each.id === work.memberId) : undefined
+      return `${member ? shortMemberName(member.name) : '成员'} 进行中`
+    }
+    if (activeWorks.length > 1) return `${activeWorks.length} 人并行中`
+    if (queuedCount > 0) return `${queuedCount} 项排队中`
+    if (failedCount > 0) return `${failedCount} 项失败`
+    if (run.state === 'review') return '待验收'
+    const busyLeader = members.find((each) => each.leader && each.state === 'running')
+    if (busyLeader) return `${shortMemberName(busyLeader.member.name)} 统筹中`
+    return completedCount > 0 ? '等待下一步' : '团队就绪'
+  }, [run, activeWorks, queuedCount, failedCount, members, completedCount])
+
+  const liveDetail = useMemo(() => {
+    if (run.state === 'paused') return '点击右侧恢复继续推进'
+    if (activeWorks.length === 1) {
+      const work = activeWorks[0]
+      if (!work) return ''
+      const conv = work.conversationId ? conversations[work.conversationId] : undefined
+      return doingText(conv?.chat?.doing) || workHeadline(work.instruction)
+    }
+    if (activeWorks.length > 1) {
       const names = activeWorks
         .map((work) => run.squad.members.find((each) => each.id === work.memberId)?.name)
         .filter((name): name is string => Boolean(name))
         .map(shortMemberName)
-      return `${names.slice(0, 3).join('、')}${names.length > 3 ? ` 等 ${names.length} 人` : ''} 正在并行推进`
+      return names.join('、')
     }
-    if (queuedCount > 0) return `${queuedCount} 项工单排队待拉起`
-    if (failedCount > 0) return `${failedCount} 项工单失败，等待队长处理`
-    if (totalCount === 0) {
-      const busyLeader = members.find((each) => each.leader && each.state === 'running')
-      return busyLeader?.detail ? `队长：${busyLeader.detail}` : '队长正在统筹拆解任务'
-    }
-    if (run.state === 'review') return '全部工单已完成，已提交验收'
-    return '当前波次已完工，等待队长汇总或派发下一步'
-  }, [run, activeWorks, queuedCount, failedCount, totalCount, conversations, members])
+    const busyLeader = members.find((each) => each.leader && each.state === 'running')
+    if (busyLeader?.detail) return busyLeader.detail
+    if (completedCount > 0) return `已交付 ${completedCount} 项`
+    return '尚未派发成员工单'
+  }, [run, activeWorks, conversations, members, completedCount])
+
+  const deliveredNote = activeWorks.length > 0 && completedCount > 0 ? `已交付 ${completedCount} 项` : null
 
   const handleResume = async () => {
     if (resuming) return
@@ -106,19 +119,11 @@ export function SquadProgressStrip({
           aria-expanded={expanded}
           onClick={() => setExpanded((prev) => !prev)}
         >
-          <span className="squad-progress-track" aria-hidden="true">
-            {donePct > 0 && <span className="squad-progress-seg is-done" style={{ width: `${donePct}%` }} />}
-            {activePct > 0 && <span className="squad-progress-seg is-active" style={{ width: `${activePct}%` }} />}
-            {failedPct > 0 && <span className="squad-progress-seg is-failed" style={{ width: `${failedPct}%` }} />}
-          </span>
-          <span className="squad-progress-count">
-            {totalCount > 0 ? `${completedCount}/${totalCount}` : '筹备中'}
-          </span>
-          {activeWorks.length > 1 && (
-            <span className="squad-progress-parallel">{activeWorks.length} 并行</span>
-          )}
-          <span className="squad-progress-summary" title={liveSummary}>{liveSummary}</span>
-          <span className="squad-progress-caret" aria-hidden="true">{expanded ? '收起' : '进度'}</span>
+          <span className="squad-progress-dot" data-tone={stripTone} aria-hidden="true" />
+          <span className="squad-progress-count">{primaryLabel}</span>
+          {liveDetail && <span className="squad-progress-summary" title={liveDetail}>{liveDetail}</span>}
+          {deliveredNote && <span className="squad-progress-delivered">{deliveredNote}</span>}
+          <span className="squad-progress-caret" aria-hidden="true">{expanded ? '收起' : `工单 ${effectiveWorks.length}`}</span>
         </button>
         {run.state === 'paused' && (
           <button
@@ -161,7 +166,7 @@ export function SquadProgressStrip({
           </div>
 
           {effectiveWorks.length === 0 ? (
-            <p className="squad-progress-empty">尚未派发成员工单，队长完成规划后会在此实时展示每条工单进度。</p>
+            <p className="squad-progress-empty">尚未派发成员工单，队长派活后会在此实时展示每条分工。</p>
           ) : (
             <ul className="squad-progress-list">
               {effectiveWorks.map((work) => {

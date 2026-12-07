@@ -12661,39 +12661,32 @@ button.squad-member-main { cursor: pointer; }
   color: var(--text);
 }
 
-.squad-progress-track {
+.squad-progress-dot {
   flex-shrink: 0;
-  width: 64px;
-  height: 5px;
+  width: 7px;
+  height: 7px;
   border-radius: 999px;
-  background: var(--fill-2, color-mix(in srgb, var(--text) 10%, transparent));
-  overflow: hidden;
-  display: flex;
+  background: var(--border-2);
 }
-
-.squad-progress-seg {
-  height: 100%;
-  transition: width 220ms ease;
+.squad-progress-dot[data-tone='running'] {
+  background: #3b82f6;
+  box-shadow: 0 0 0 3px color-mix(in srgb, #3b82f6 22%, transparent);
 }
-.squad-progress-seg.is-done { background: #22c55e; }
-.squad-progress-seg.is-active { background: var(--accent); }
-.squad-progress-seg.is-failed { background: #ef4444; }
+.squad-progress-dot[data-tone='done'] { background: #22c55e; }
+.squad-progress-dot[data-tone='awaiting'] { background: #f59e0b; }
+.squad-progress-dot[data-tone='failed'] { background: #ef4444; }
 
 .squad-progress-count {
   flex-shrink: 0;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+  font-weight: 500;
   color: var(--text);
 }
 
-.squad-progress-parallel {
+.squad-progress-delivered {
   flex-shrink: 0;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--accent);
-  font-size: 11px;
-  font-weight: 500;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
 }
 
 .squad-progress-summary {
@@ -12783,7 +12776,7 @@ button.squad-member-main { cursor: pointer; }
   flex-shrink: 0;
 }
 .squad-progress-member[data-state='running'] .squad-progress-member-dot,
-.squad-progress-member[data-state='starting'] .squad-progress-member-dot { background: var(--accent); }
+.squad-progress-member[data-state='starting'] .squad-progress-member-dot { background: #3b82f6; }
 .squad-progress-member[data-state='awaiting'] .squad-progress-member-dot { background: #f59e0b; }
 .squad-progress-member[data-state='queued'] .squad-progress-member-dot { background: var(--text-3); }
 
@@ -12836,7 +12829,7 @@ button.squad-member-main { cursor: pointer; }
 }
 .squad-progress-status[data-state='completed'] { background: #22c55e; }
 .squad-progress-status[data-state='running'],
-.squad-progress-status[data-state='starting'] { background: var(--accent); }
+.squad-progress-status[data-state='starting'] { background: #3b82f6; }
 .squad-progress-status[data-state='awaiting'] { background: #f59e0b; }
 .squad-progress-status[data-state='failed'] { background: #ef4444; }
 
@@ -12980,7 +12973,7 @@ button.squad-member-main { cursor: pointer; }
   font-weight: 500;
   color: var(--text-muted);
 }
-.project-card-status[data-status='running'] { color: var(--accent); }
+.project-card-status[data-status='running'] { color: #2563eb; }
 .project-card-status[data-status='awaiting'] { color: #d97706; }
 .project-card-status[data-status='paused'] { color: #d97706; }
 .project-card-status[data-status='done'] { color: #16a34a; }
@@ -13066,7 +13059,7 @@ button.squad-member-main { cursor: pointer; }
   width: 6px;
   height: 6px;
   border-radius: 999px;
-  background: var(--accent);
+  background: #3b82f6;
   flex-shrink: 0;
 }
 .project-worker-pill[data-state='awaiting'] .project-worker-dot { background: #f59e0b; }
@@ -13121,7 +13114,7 @@ button.squad-member-main { cursor: pointer; }
   background: var(--border-2);
 }
 .project-milestone-dot[data-state='completed'] { background: #22c55e; }
-.project-milestone-dot[data-state='running'] { background: var(--accent); }
+.project-milestone-dot[data-state='running'] { background: #3b82f6; }
 .project-milestone-dot[data-state='failed'] { background: #ef4444; }
 .project-milestone-dot[data-state='todo'] { background: #f59e0b; }
 
