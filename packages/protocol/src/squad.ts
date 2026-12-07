@@ -5,7 +5,7 @@ import { AgentKind } from './agent'
 import { agentDescriptor } from './agents'
 import { ChatPermissionMode } from './chat'
 
-export const SQUAD_TOOL_NAMES = { roster: 'antumi_squad_roster', dispatch: 'antumi_squad_dispatch', finish: 'antumi_squad_finish' } as const
+export const SQUAD_TOOL_NAMES = { roster: 'antumi_squad_roster', dispatch: 'antumi_squad_dispatch', recruit: 'antumi_squad_recruit', finish: 'antumi_squad_finish' } as const
 
 export const SquadMember = z.object({
   profileId: z.string().uuid().nullable().optional(),
@@ -25,7 +25,7 @@ export const SquadFields = z.object({
   name: z.string().trim().min(1).max(200),
   description: z.string().trim().max(2000).default(''),
   instructions: z.string().trim().max(10000).default(''),
-  members: z.array(SquadMember).min(2).max(5),
+  members: z.array(SquadMember).min(2).max(10),
   leaderId: z.string().uuid()
 }).superRefine((squad, ctx) => {
   const leader = squad.members.find((member) => member.id === squad.leaderId)

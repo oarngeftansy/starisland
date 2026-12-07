@@ -45,7 +45,7 @@ import { WireEntry, WirePage, WireUsage } from './wire'
 import { Discussion, DiscussionAction, DiscussionCreate, DiscussionFormat, DiscussionFormatAsk, DiscussionList, DiscussionMemberFields, DiscussionMessageInput, DiscussionPost, DiscussionTextFile, DiscussionTextName, hasDiscussionMessage } from './discussion'
 
 import { SquadCall, SquadCallTarget } from './squad-call'
-import { Squad, SquadFields, SquadRun, SquadWork, SquadPlanRef } from './squad'
+import { Squad, SquadFields, SquadMember, SquadRun, SquadWork, SquadPlanRef } from './squad'
 import { KnowledgeFolder, KnowledgeVault } from './knowledge'
 import { CommitSha, LocalSkillFolder, RecommendedSkillRepo, SkillActivation, SkillRepo, SkillRepoId, SkillSearchResult, SkillUpdateCheck } from './skills'
 import { TodoList, TodoOwner, TodoText, TodoTitle } from './todos'
@@ -353,6 +353,7 @@ export const rpcMethods = {
   'squads.retry': { params: z.object({ id: z.string().uuid(), workId: z.string().uuid() }), result: SquadRun },
   'squads.roster': { params: ConversationRef, result: SquadRun.nullable() },
   'squads.dispatch': { params: ConversationRef.extend({ memberId: z.string().uuid(), instruction: SquadWork.shape.instruction, capability: SquadWork.shape.capability, retryOf: z.string().uuid().optional() }), result: SquadWork },
+  'squads.recruit': { params: ConversationRef.extend({ name: SquadMember.shape.name, agent: AgentKind, role: SquadMember.shape.role.default(''), capability: SquadMember.shape.capability.default('develop'), model: SquadMember.shape.model.optional(), effort: SquadMember.shape.effort.optional() }), result: SquadMember },
   'squads.finish': { params: ConversationRef.extend({ summary: z.string().trim().min(1).max(20000) }), result: Ok },
   'git.openProject': { params: z.object({ path: z.string().min(1) }), result: GitProject },
   'git.status': { params: GitTarget, result: GitStatus },

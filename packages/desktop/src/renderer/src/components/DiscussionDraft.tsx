@@ -120,7 +120,7 @@ let kept: Settings | null = null
 
 function membersFor(installed: readonly AgentKind[], carry: DraftCarry | null): { members: Draft[]; chair: number } {
   const profiles = Object.values(useCore.getState().agentProfiles)
-  if (!carry && profiles.some((profile) => !profile.archivedAt)) {
+  if (profiles.some((profile) => !profile.archivedAt && profile.agent !== 'claude')) {
     const preset = defaultWarRoomMembers(profiles, installed)
     return {
       members: preset.members.map((member) => ({
@@ -197,7 +197,44 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
   const [anonymous, setAnonymous] = useState(settings.anonymous)
   const [requirements, setRequirements] = useState(settings.requirements)
   const [optionsOpen, setOptionsOpen] = useState(false)
+  const [customizeMembers, setCustomizeMembers] = useState(Boolean(from))
   const [busy, setBusy] = useState(false)
+  const allProfiles = useCore((state) => state.agentProfiles)
+  const presetRoster = defaultWarRoomMembers(Object.values(allProfiles), installed)
+  const hasPresetRoster = Object.values(allProfiles).some((profile) => !profile.archivedAt && profile.agent !== 'claude')
+  const togglePresetMember = (presetMember: (typeof presetRoster.members)[number]) => {
+    const existingIndex = members.findIndex((each) => (each.name ?? '').trim().toLowerCase() === presetMember.name.trim().toLowerCase())
+    if (existingIndex >= 0) {
+      if (members.length <= MIN_DISCUSSION_MEMBERS) return
+      remove(existingIndex)
+      return
+    }
+    if (members.length >= MAX_DISCUSSION_MEMBERS) return
+    setMembers([
+      ...members,
+      {
+        key: crypto.randomUUID(),
+        agent: presetMember.agent,
+        ...(presetMember.modelProvider ? { modelProvider: presetMember.modelProvider } : {}),
+        ...(presetMember.model ? { model: presetMember.model } : {}),
+        ...(presetMember.effort ? { effort: presetMember.effort } : {}),
+        name: presetMember.name,
+        role: presetMember.role ?? ''
+      }
+    ])
+  }
+  const restoreFullPreset = () => {
+    setMembers(presetRoster.members.map((member) => ({
+      key: crypto.randomUUID(),
+      agent: member.agent,
+      ...(member.modelProvider ? { modelProvider: member.modelProvider } : {}),
+      ...(member.model ? { model: member.model } : {}),
+      ...(member.effort ? { effort: member.effort } : {}),
+      name: member.name,
+      role: member.role ?? ''
+    })))
+    setChair(presetRoster.chair)
+  }
   useEffect(() => { if (!from) kept = { choice, members, chair, rounds: roundsPicked, anonymous, requirements } }, [from, choice, members, chair, roundsPicked, anonymous, requirements])
   const formatsSupported = useDiscussionFormatsSupported()
   const available: readonly DiscussionFormat[] = formatsSupported ? ['warroom', 'roundtable', 'review', 'research'] : ['warroom', 'roundtable']
@@ -311,7 +348,11 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
                     />
                   </>
                 )}
-                <span className="discussion-draft-format-flow muted">{tr('discussionFormats.flowAndTurns', { flow: <b>{DISCUSSION_FORMATS[format].flow}</b>, turns: turns.least === turns.most ? String(turns.most) : `${turns.least}–${turns.most}` })}</span>
+                {warroom ? (
+                  <span className="discussion-draft-format-flow muted">默认带入五部角色，支持自由 @ 协同，主理人可按需调整分工</span>
+                ) : (
+                  <span className="discussion-draft-format-flow muted">{tr('discussionFormats.flowAndTurns', { flow: <b>{DISCUSSION_FORMATS[format].flow}</b>, turns: turns.least === turns.most ? String(turns.most) : `${turns.least}–${turns.most}` })}</span>
+                )}
               </div>
               {formatsSupported && choice === 'auto' && recommended.reason && (
                 <p className="chat-draft-hint muted">
@@ -321,63 +362,109 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
                 </p>
               )}
               <div className="discussion-draft-field">
-                <ul className="discussion-draft-members" aria-label={t('DiscussionDraft.members')}>
-                  {/* What each column of a member is: the name most of all, as it is what @ picks it by. */}
-                  <li className="discussion-draft-member discussion-draft-member-head" data-provider={providersSupported || undefined} aria-hidden="true">
-                    <span />
-                    <span>Agent</span>
-                    {providersSupported && <span>{t('ProviderPicker.provider')}</span>}
-                    <span>{t('AgentModelPicker.model')}</span>
-                    <span>{t('DiscussionDraft.nameForMentions')}</span>
-                    <span>{t('DiscussionDraft.positionOrPerspective')}</span>
-                    <span />
-                    <span />
-                  </li>
-                  {members.map((member, index) => (
-                    <MemberRow
-                      key={member.key}
-                      member={member}
-                      index={index}
-                      agents={installed}
-                      providersSupported={providersSupported}
-                      chair={chair === index}
-                      author={reviewing}
-                      busy={busy}
-                      removable={members.length > MIN_DISCUSSION_MEMBERS}
-                      onChange={(next) => update(index, next)}
-                      onRemove={() => remove(index)}
-                      onChair={() => setChair(index)}
-                    />
-                  ))}
-                </ul>
-                {members.length < MAX_DISCUSSION_MEMBERS && (
-                  <button type="button" className="link-button discussion-draft-add" disabled={busy} onClick={add}>{t('DiscussionDraft.addMember')}</button>
-                )}
-                {clash && <p className="discussion-draft-error">{tr('DiscussionDraft.twoMembersAreNamedRenameOneSoThey', { clash: clash })}</p>}
-              </div>
-              <div className="discussion-draft-settings" data-open={optionsOpen || undefined}>
-                <button type="button" className="discussion-draft-settings-toggle" aria-expanded={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)}>
-                  <ChevronDownIcon />
-                  {t(reviewing ? 'DiscussionDraft.reviewSettingsSummary' : researching ? 'DiscussionDraft.researchSettingsSummary' : 'DiscussionDraft.settingsSummary', { rounds, anonymous: anonymous ? t('DiscussionDraft.anonymousShort') : '', requirements: requirements.trim() === DEFAULT_DISCUSSION_REQUIREMENTS ? t('DiscussionDraft.defaultRequirements') : requirements.trim() ? t('DiscussionDraft.customRequirements') : t('DiscussionDraft.noRequirements') })}
-                </button>
-                {optionsOpen && (
-                  <div className="discussion-draft-settings-body">
-                    {requirementsSupported && <DiscussionRequirements value={requirements} onChange={setRequirements} disabled={busy} roundtable={format === 'roundtable'} onPreset={pickPreset} />}
-                    <div className="discussion-draft-options">
-                      {!researching && <span className="discussion-draft-rounds">{tr(reviewing ? 'DiscussionDraft.upToRevisions' : 'DiscussionDraft.upToSummarizeEarlyWhenPositionsRemainUnchanged', { value1: <ChatPicker
-                          label={t('DiscussionDraft.maximumRounds')}
-                          value={String(rounds)}
-                          placeholder={t('DiscussionDraft.rounds', { rounds: rounds })}
-                          placement="above"
-                          disabled={busy}
-                          options={Array.from({ length: MAX_DISCUSSION_ROUNDS }, (_, index) => ({ value: String(index + 1), label: reviewing ? t('DiscussionDraft.revisions', { value1: index + 1 }) : t('DiscussionDraft.rounds_823', { value1: index + 1 }) }))}
-                          onChange={(value) => setRoundsPicked(Number(value))}
-                        /> })}</span>}
-                      <label data-tooltip={t('DiscussionDraft.useMemberABWithoutRevealingAgentOr')}>{tr('DiscussionDraft.anonymousPeerReview', { value1: <input type="checkbox" checked={anonymous} disabled={busy} onChange={(event) => setAnonymous(event.target.checked)} /> })}</label>
+                {hasPresetRoster && (
+                  <div className="draft-preset-bar">
+                    <div className="draft-preset-pills" role="group" aria-label="快捷选择进群角色">
+                      {presetRoster.members.map((presetMember) => {
+                        const active = members.some((each) => (each.name ?? '').trim().toLowerCase() === presetMember.name.trim().toLowerCase())
+                        const shortTitle = presetMember.name.split('·')[0]?.trim() || presetMember.name
+                        return (
+                          <button
+                            key={presetMember.name}
+                            type="button"
+                            className="draft-preset-pill"
+                            aria-pressed={active}
+                            disabled={busy || (active && members.length <= MIN_DISCUSSION_MEMBERS)}
+                            title={`${presetMember.name}${presetMember.role ? ` — ${presetMember.role}` : ''}`}
+                            onClick={() => togglePresetMember(presetMember)}
+                          >
+                            <AgentIcon agent={presetMember.agent} />
+                            <span>{shortTitle}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                    <div className="draft-preset-actions">
+                      {members.length !== presetRoster.members.length && (
+                        <button type="button" className="link-button" disabled={busy} onClick={restoreFullPreset}>
+                          一键全选五部
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="link-button"
+                        aria-expanded={customizeMembers}
+                        disabled={busy}
+                        onClick={() => setCustomizeMembers((open) => !open)}
+                      >
+                        {customizeMembers ? '收起角色明细' : `微调职责 / 增减成员 (${members.length})`}
+                      </button>
                     </div>
                   </div>
                 )}
+                {(!hasPresetRoster || customizeMembers) && (
+                  <>
+                    <ul className="discussion-draft-members" aria-label={t('DiscussionDraft.members')}>
+                      {/* What each column of a member is: the name most of all, as it is what @ picks it by. */}
+                      <li className="discussion-draft-member discussion-draft-member-head" data-provider={providersSupported || undefined} aria-hidden="true">
+                        <span />
+                        <span>Agent</span>
+                        {providersSupported && <span>{t('ProviderPicker.provider')}</span>}
+                        <span>{t('AgentModelPicker.model')}</span>
+                        <span>{t('DiscussionDraft.nameForMentions')}</span>
+                        <span>{t('DiscussionDraft.positionOrPerspective')}</span>
+                        <span />
+                        <span />
+                      </li>
+                      {members.map((member, index) => (
+                        <MemberRow
+                          key={member.key}
+                          member={member}
+                          index={index}
+                          agents={installed}
+                          providersSupported={providersSupported}
+                          chair={chair === index}
+                          author={reviewing}
+                          busy={busy}
+                          removable={members.length > MIN_DISCUSSION_MEMBERS}
+                          onChange={(next) => update(index, next)}
+                          onRemove={() => remove(index)}
+                          onChair={() => setChair(index)}
+                        />
+                      ))}
+                    </ul>
+                    {members.length < MAX_DISCUSSION_MEMBERS && (
+                      <button type="button" className="link-button discussion-draft-add" disabled={busy} onClick={add}>{t('DiscussionDraft.addMember')}</button>
+                    )}
+                  </>
+                )}
+                {clash && <p className="discussion-draft-error">{tr('DiscussionDraft.twoMembersAreNamedRenameOneSoThey', { clash: clash })}</p>}
               </div>
+              {!warroom && (
+                <div className="discussion-draft-settings" data-open={optionsOpen || undefined}>
+                  <button type="button" className="discussion-draft-settings-toggle" aria-expanded={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)}>
+                    <ChevronDownIcon />
+                    {t(reviewing ? 'DiscussionDraft.reviewSettingsSummary' : researching ? 'DiscussionDraft.researchSettingsSummary' : 'DiscussionDraft.settingsSummary', { rounds, anonymous: anonymous ? t('DiscussionDraft.anonymousShort') : '', requirements: requirements.trim() === DEFAULT_DISCUSSION_REQUIREMENTS ? t('DiscussionDraft.defaultRequirements') : requirements.trim() ? t('DiscussionDraft.customRequirements') : t('DiscussionDraft.noRequirements') })}
+                  </button>
+                  {optionsOpen && (
+                    <div className="discussion-draft-settings-body">
+                      {requirementsSupported && <DiscussionRequirements value={requirements} onChange={setRequirements} disabled={busy} roundtable={format === 'roundtable'} onPreset={pickPreset} />}
+                      <div className="discussion-draft-options">
+                        {!researching && <span className="discussion-draft-rounds">{tr(reviewing ? 'DiscussionDraft.upToRevisions' : 'DiscussionDraft.upToSummarizeEarlyWhenPositionsRemainUnchanged', { value1: <ChatPicker
+                            label={t('DiscussionDraft.maximumRounds')}
+                            value={String(rounds)}
+                            placeholder={t('DiscussionDraft.rounds', { rounds: rounds })}
+                            placement="above"
+                            disabled={busy}
+                            options={Array.from({ length: MAX_DISCUSSION_ROUNDS }, (_, index) => ({ value: String(index + 1), label: reviewing ? t('DiscussionDraft.revisions', { value1: index + 1 }) : t('DiscussionDraft.rounds_823', { value1: index + 1 }) }))}
+                            onChange={(value) => setRoundsPicked(Number(value))}
+                          /> })}</span>}
+                        <label data-tooltip={t('DiscussionDraft.useMemberABWithoutRevealingAgentOr')}>{tr('DiscussionDraft.anonymousPeerReview', { value1: <input type="checkbox" checked={anonymous} disabled={busy} onChange={(event) => setAnonymous(event.target.checked)} /> })}</label>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               {imagesLeft > 0 && <p className="chat-draft-hint muted">{t('DiscussionDraft.imagesStayBehind', { count: imagesLeft })}</p>}
             </div>
           </div>

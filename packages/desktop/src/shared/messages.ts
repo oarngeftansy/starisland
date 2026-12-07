@@ -667,6 +667,7 @@ export const MESSAGES = {
   "antumiTools.agentSteer": {"zh": "转达给委派成员", "en": "Pass on to delegated member"},
   "antumiTools.squadRoster": {"zh": "查看团队成员", "en": "View team roster"},
   "antumiTools.squadDispatch": {"zh": "分派团队工作", "en": "Assign team work"},
+  "antumiTools.squadRecruit": {"zh": "增派团队成员", "en": "Recruit team member"},
   "antumiTools.squadFinish": {"zh": "提交团队成果", "en": "Submit team result"},
   "antumiTools.resultCount": {"zh": "{count} 项", "en": "{count} {count, plural, one {result} other {results}}"},
   "ChatCommandSettings.emptyTitle": {"zh": "把常用提示词存成命令", "en": "Turn frequent prompts into commands"},

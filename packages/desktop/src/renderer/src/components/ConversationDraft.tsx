@@ -4,7 +4,7 @@ import { useShortcutLabel } from '../keyboard-shortcuts'
 import { getLocale, t, tr } from '../i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { agentDescriptor, ChatPermissionMode, type AgentKind, type AgentProfile, type ChatCatalog, type ConversationConfiguration } from '@antumi/protocol'
-import { closeConversationDraft, perform, reusableAgentAccount, reusableAgentProfile, selectConversation, selectSquad, switchDraftMode, type DraftCarry, useChatImagesSupported, useChatOptionsSupported, useConversationWorktreesSupported, useCore, useDiscussionModelProvidersSupported, useDiscussionsSupported, useFileMentionsSupported, usePastedTextSupported, useSourceInvestigateSupported, useStartBranchSupported } from '../core-store'
+import { closeConversationDraft, perform, reusableAgentAccount, reusableAgentProfile, selectConversation, selectSquad, type DraftCarry, useChatImagesSupported, useChatOptionsSupported, useConversationWorktreesSupported, useCore, useDiscussionModelProvidersSupported, useFileMentionsSupported, usePastedTextSupported, useSourceInvestigateSupported, useStartBranchSupported } from '../core-store'
 import { keepHeldPastes, lostPastes, useComposerFiles } from '../composer-files'
 import { OtherProjectsHint } from './OtherProjectsHint'
 import { ConversationTip } from './ConversationTip'
@@ -106,6 +106,7 @@ export function ConversationDraft() {
   const { value, setText, setValue } = useMentionedText({ text: draft.text, mentions: draft.mentions })
   const { text } = value
   const [busy, setBusy] = useState(false)
+  const [enginesOpen, setEnginesOpen] = useState(false)
   // Kept per agent, so switching back finds the mode picked for it.
   const [modes, setModes] = useState<Partial<Record<AgentKind, ChatPermissionMode>>>(() => {
     const mode = ChatPermissionMode.safeParse(initial?.permissionMode)
@@ -228,7 +229,6 @@ export function ConversationDraft() {
     setPicks({ ...picks, [pickKey]: next })
     remember({ model: next.model ?? modelId ?? undefined, effort: next.effort })
   }
-  const discussionsSupported = useDiscussionsSupported()
   const discussionProvidersSupported = useDiscussionModelProvidersSupported()
   const toGroup = () => ({
     text, projects: projectPaths, agent,
@@ -390,55 +390,51 @@ export function ConversationDraft() {
               <div className="starisland-draft-engines-section">
                 {!issue && activeRoleProfiles.length > 0 && (
                   <div className="starisland-draft-section-bar">
-                    <span className="starisland-draft-section-label">
-                      {getLocale() === 'en' ? 'Or start with a pure engine' : '纯净引擎自由对话（不带角色指令，可任意选模型）'}
-                    </span>
+                    <button
+                      type="button"
+                      className="link-button draft-engines-toggle"
+                      aria-expanded={enginesOpen || !profile}
+                      onClick={() => setEnginesOpen((open) => !open)}
+                    >
+                      {enginesOpen
+                        ? (getLocale() === 'en' ? 'Hide pure engines' : '收起纯净引擎')
+                        : (getLocale() === 'en' ? 'Or pick a pure engine' : '或使用纯净引擎（不带角色）')}
+                    </button>
                   </div>
                 )}
-                <div className="chat-draft-agents starisland-engine-row" role="radiogroup" aria-label="agent">
-                  {installed.map((kind) => {
-                    const checked = !profile && agent === kind
-                    return (
-                      <button
-                        key={kind}
-                        type="button"
-                        role="radio"
-                        aria-checked={checked}
-                        className="chat-draft-agent starisland-engine-pill"
-                        disabled={busy}
-                        onClick={() => {
-                          useCore.setState({ draftProfileId: null })
-                          setAgent(kind)
-                          setProviderId(usePreferences.getState().defaultProviders[kind] ?? null)
-                          setPicks({})
-                        }}
-                      >
-                        <AgentIcon agent={kind} />
-                        <span>{agentLabel(kind)}</span>
-                        {providerOf(kind) ? <span className="chat-draft-agent-provider">{providerOf(kind)?.name}</span> : (
-                          <>
-                            {!profile && recommendation?.agent === kind && <RecommendedMark recommendation={recommendation} />}
-                            <AgentQuotaHint agent={kind} model={modelFor(kind)} />
-                          </>
-                        )}
-                      </button>
-                    )
-                  })}
-                </div>
+                {(issue || activeRoleProfiles.length === 0 || enginesOpen || !profile) && (
+                  <div className="chat-draft-agents starisland-engine-row" role="radiogroup" aria-label="agent">
+                    {installed.map((kind) => {
+                      const checked = !profile && agent === kind
+                      return (
+                        <button
+                          key={kind}
+                          type="button"
+                          role="radio"
+                          aria-checked={checked}
+                          className="chat-draft-agent starisland-engine-pill"
+                          disabled={busy}
+                          onClick={() => {
+                            useCore.setState({ draftProfileId: null })
+                            setAgent(kind)
+                            setProviderId(usePreferences.getState().defaultProviders[kind] ?? null)
+                            setPicks({})
+                          }}
+                        >
+                          <AgentIcon agent={kind} />
+                          <span>{agentLabel(kind)}</span>
+                          {providerOf(kind) ? <span className="chat-draft-agent-provider">{providerOf(kind)?.name}</span> : (
+                            <>
+                              {!profile && recommendation?.agent === kind && <RecommendedMark recommendation={recommendation} />}
+                              <AgentQuotaHint agent={kind} model={modelFor(kind)} />
+                            </>
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
-              {discussionsSupported && !issue && (
-                <button
-                  type="button"
-                  className="link-button chat-draft-invite"
-                  disabled={busy}
-                  onClick={() => {
-                    useCore.setState({ draftProfileId: null })
-                    switchDraftMode('group', toGroup())
-                  }}
-                >
-                  {t('DraftModeSwitch.invite')}
-                </button>
-              )}
               <p className="chat-draft-hint muted">
                 {issue
                   ? t('ConversationDraft.agentReadsTheOriginalIssueAndInvestigatesIn')

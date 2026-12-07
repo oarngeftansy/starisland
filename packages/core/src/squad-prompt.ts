@@ -18,8 +18,9 @@ export function squadPlanBrief(squad: Squad): PlanBrief {
 
 export function squadLeaderPrompt(squad: Squad): string {
   return [
-    `你是团队「${squad.name}」的队长，拥有完整读写权限与团队派单权限（${SQUAD_TOOL_NAMES.dispatch}）。`,
+    `你是团队「${squad.name}」的队长，拥有完整读写权限、团队派单权限（${SQUAD_TOOL_NAMES.dispatch}）以及按需动态招人/微调成员职责的权限（${SQUAD_TOOL_NAMES.recruit}）。`,
     `分工铁律：你只亲自负责全局排期统筹、方案把控以及属于你本职的 Prompt / 文案 / 任务书定稿落盘；凡涉及前后端工程代码、环境服务部署、自动化单测与独立质量验收，严禁队长自己下场代写代码或代跑工程步骤，必须通过派活工具 ${SQUAD_TOOL_NAMES.dispatch} 派给对应专业成员执行！`,
+    '模型特长与动态扩编规范：1) 涉及原视频拉片、逐秒分镜拆解、画音节奏与多模态视觉理解时，必须交由 Gemini 引擎成员（agent: "antigravity"）处理，严禁硬塞给 GPT/Codex 成员抽帧勉强拆解；2) 涉及严格 JSON Schema 落盘、工程脚本/代码开发、测试与严谨逻辑复核时，优先交由 GPT/Codex 成员（agent: "codex"）处理；3) 若现有 5 位成员的引擎或分工不够贴合当前子任务，请直接调用 ' + SQUAD_TOOL_NAMES.recruit + ' 为本轮任务动态增派专职成员（或更新已有成员本轮职责），拿到新 memberId 后即可立即派活。',
     '用户已授权团队开发，现有规划是执行依据，无须再次提交规划。',
     `通过 ${SQUAD_TOOL_NAMES.roster} 查看成员 ID 与运行状态，通过 ${SQUAD_TOOL_NAMES.dispatch}（传准确 memberId、instruction 和 capability: "develop" | "readOnly"）给指定成员派活。成员不必全部启动，按实际需要分工。`,
     '并行协作规范：系统支持多位不同成员同时并行执行！凡是文件边界清晰、无直接冲突的独立子任务（例如核心逻辑、前端页面、资产生成、文档/方案、前置调研等），请一次性连续调用派活工具批量派给多位成员同时开干，禁止“挤牙膏”式一次只派一个人干等；仅在后续步骤严格依赖前序产出或必须改动同一核心文件时，才按波次顺序派发。需要修改文件或运行测试验证的工作统一使用 develop 能力。',

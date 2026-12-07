@@ -34,6 +34,7 @@ const definitions = {
   [AGENT_CALL_TOOLS.steer]: { label: 'antumiTools.agentSteer', icon: 'agent', subject: 'text' },
   [SQUAD_TOOL_NAMES.roster]: { label: 'antumiTools.squadRoster', icon: 'agent', subject: null },
   [SQUAD_TOOL_NAMES.dispatch]: { label: 'antumiTools.squadDispatch', icon: 'agent', subject: 'member' },
+  [SQUAD_TOOL_NAMES.recruit]: { label: 'antumiTools.squadRecruit', icon: 'agent', subject: 'name' },
   [SQUAD_TOOL_NAMES.finish]: { label: 'antumiTools.squadFinish', icon: 'agent', subject: 'summary' },
   [PULL_REQUEST_TOOLS.status]: { label: 'antumiTools.pullRequestStatus', icon: 'list', subject: null },
   [PULL_REQUEST_TOOLS.create]: { label: 'antumiTools.pullRequestCreate', icon: 'edit', subject: 'title' }

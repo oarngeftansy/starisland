@@ -304,6 +304,57 @@ export class SquadService {
       return work
     })
   }
+  async recruit(
+    conversationId: string,
+    fields: { name: string; agent: AgentKind; role?: string; capability?: 'readOnly' | 'develop'; model?: string | null; effort?: string | null }
+  ): Promise<Squad['members'][number]> {
+    const current = this.forLeader(conversationId)
+    return this.serially(current.id, async () => {
+      const run = this.forLeader(conversationId)
+      if (run.summary) throw new Rejection('squad-finishing')
+      const name = fields.name.trim().slice(0, 60)
+      if (!name) throw new Rejection('squad-member-invalid', '成员名称不能为空')
+      const role = (fields.role ?? '').trim().slice(0, 2000)
+      const capability = fields.capability ?? 'develop'
+      if (capability === 'readOnly' && !agentSupportsReadOnly(fields.agent)) {
+        throw new Rejection('squad-read-only-unsupported', `${agentDescriptor(fields.agent).label} 不支持只读模式，请改用 develop 能力`)
+      }
+      const existing = run.squad.members.find((each) => each.name.toLowerCase() === name.toLowerCase())
+      if (existing) {
+        if (existing.id === run.squad.leaderId) throw new Rejection('squad-member-invalid', '不能覆盖队长角色')
+        const updated: Squad['members'][number] = {
+          ...existing,
+          role: role || existing.role,
+          capability,
+          ...(fields.model ? { model: fields.model } : {}),
+          ...(fields.effort ? { effort: fields.effort } : {})
+        }
+        this.memberAllowed(updated)
+        const nextMembers = run.squad.members.map((each) => each.id === existing.id ? updated : each)
+        this.announce(this.store.patchRun(run.id, { squad: { ...run.squad, members: nextMembers } }))
+        return updated
+      }
+      if (run.squad.members.length >= 10) throw new Rejection('squad-member-limit', '当前团队成员数量已达上限（10 人）')
+      const candidate: Squad['members'][number] = {
+        id: randomUUID(),
+        name,
+        agent: fields.agent,
+        model: fields.model?.trim() || null,
+        effort: fields.effort?.trim() || 'high',
+        role,
+        capability
+      }
+      this.memberAllowed(candidate)
+      await this.chats.validateStartOptions(candidate.agent, {
+        model: candidate.model,
+        effort: candidate.effort,
+        permissionMode: capability === 'readOnly' ? readerMode(candidate.agent, run.permissionMode, run.allowBypass) : run.permissionMode
+      })
+      const nextMembers = [...run.squad.members, candidate]
+      this.announce(this.store.patchRun(run.id, { squad: { ...run.squad, members: nextMembers } }))
+      return candidate
+    })
+  }
   async finish(conversationId: string, summary: string): Promise<void> {
     const current = this.forLeader(conversationId)
     await this.serially(current.id, async () => {
@@ -647,7 +698,25 @@ export class SquadService {
       return
     }
     if (!run.works.some((work) => work.state === 'queued')) {
-      if (recovering && leader?.sessionId === null && !run.works.some(squadWorkActive) && this.chats.endedWithUnfinishedTurn(leader.id)) {
+      if (recovering && leader && leader.sessionId === null && !run.works.some(squadWorkActive) && this.chats.endedWithUnfinishedTurn(leader.id)) {
+        const recoverRef = `squad-recover:${run.id}:${leader.updatedAt}`
+        if (!this.chats.sentRef(leader.id, recoverRef, 0) && this.chats.capacityAvailable(leader.agent, leader.id)) {
+          try {
+            await this.tasks.resumeSquadLeader(run.taskId, this.leaderMode(run))
+            await this.chats.send(
+              leader.id,
+              '上一回合因服务重启或连接中断未能正常收尾。请核对团队当前状态与已交付结果，继续完成刚才未执行的派活或汇总步骤（无冲突项请一次并行派完）。',
+              [],
+              false,
+              false,
+              recoverRef
+            )
+            this.tasks.setSquadWaiting(run.taskId, this.awaiting(run.taskId))
+            return
+          } catch (error) {
+            console.error('[starisland-core] auto-resuming interrupted squad leader failed', error)
+          }
+        }
         this.announce(this.store.patchRun(id, { state: 'paused' }))
       }
       this.tasks.setSquadWaiting(run.taskId, this.awaiting(run.taskId))
