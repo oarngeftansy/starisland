@@ -4,9 +4,10 @@
 // (module.exports, v1.2.3, origin/main).
 const EXTENSIONS = new Set([
   'js', 'jsx', 'ts', 'tsx', 'mjs', 'cjs', 'json', 'jsonc', 'md', 'mdx', 'py', 'go', 'rs', 'java', 'kt', 'kts',
-  'swift', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs', 'rb', 'php', 'css', 'scss', 'less', 'html', 'vue', 'svelte',
+  'swift', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs', 'rb', 'php', 'css', 'scss', 'less', 'html', 'htm', 'vue', 'svelte',
   'yml', 'yaml', 'toml', 'ini', 'sh', 'bash', 'zsh', 'sql', 'xml', 'gradle', 'txt', 'lock', 'proto',
-  'graphql', 'dart', 'lua', 'ex', 'exs', 'env', 'properties', 'conf'
+  'graphql', 'dart', 'lua', 'ex', 'exs', 'env', 'properties', 'conf',
+  'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif', 'bmp', 'ico'
 ])
 
 export type FileReference = { path: string; line: number | null }
@@ -89,6 +90,10 @@ export function isMarkdownPath(path: string): boolean {
   return /\.(?:md|markdown|mdown|mkd)$/i.test(path)
 }
 
+export function isHtmlPath(path: string): boolean {
+  return /\.(?:html?|xhtml)$/i.test(path)
+}
+
 // An absolute path as a URL's path, each part escaped so a # or a space stays part of the name.
 // A Windows one goes as /C:/x, the drive left as it is.
 export function urlPath(path: string): string {
@@ -97,7 +102,12 @@ export function urlPath(path: string): string {
   return rooted.split('/').map((part, index) => (index === 1 && /^[a-zA-Z]:$/.test(part) ? part : encodeURIComponent(part))).join('/')
 }
 
-// main's antumi-preview protocol reads the file at the URL's path.
-export function previewUrl(path: string): string {
-  return `antumi-preview://file${urlPath(path)}`
+// main's antumi-preview protocol reads the file at the URL's path; in web LAN mode it routes through /lan-file.
+export function previewUrl(path: string, version?: string): string {
+  const isWebCollab = typeof window !== 'undefined' && (window as unknown as { antumi?: { platform?: string } }).antumi?.platform === 'web'
+  const base = isWebCollab
+    ? `/lan-file?path=${encodeURIComponent(path)}`
+    : `antumi-preview://file${urlPath(path)}`
+  if (version === undefined) return base
+  return `${base}${base.includes('?') ? '&' : '?'}v=${encodeURIComponent(version)}`
 }

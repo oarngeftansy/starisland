@@ -226,19 +226,21 @@ const pluginPages = new PluginPageBundles()
 const wallpaperStore = new WallpaperStore(join(app.getPath('userData'), 'wallpaper'))
 
 const PREVIEW_TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8', '.xhtml': 'text/html; charset=utf-8',
+  '.svg': 'image/svg+xml', '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.avif': 'image/avif', '.bmp': 'image/bmp',
+  '.mp4': 'video/mp4', '.webm': 'video/webm', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg',
+  '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json',
   '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf'
 }
-// The page may style itself and run its own scripts, but reach nothing else: no network, no other
-// frames, no forms, no parent. The renderer's sandbox on the frame keeps it off the app too. The
-// frame has no origin of its own (sandboxed), so its files are named by scheme rather than 'self'.
+// The page may style itself and run its own scripts, and fetch sibling local assets over the same scheme,
+// while still blocking external network access.
 const previewPolicy = (source: string) => [
   "default-src 'none'", `style-src ${source} 'unsafe-inline'`, `img-src ${source} data: blob:`, `font-src ${source} data:`,
-  `script-src ${source} 'unsafe-inline'`, `media-src ${source} data: blob:`, "connect-src 'none'", "frame-src 'none'",
-  "base-uri 'none'", "form-action 'none'"
+  `script-src ${source} 'unsafe-inline'`, `media-src ${source} data: blob:`, `connect-src ${source} data: blob:`, "frame-src 'none'",
+  "base-uri 'self'", "form-action 'none'"
 ].join('; ')
 
 const PREVIEW_MAX_BYTES = 32 * 1024 * 1024
@@ -253,6 +255,13 @@ async function servePreview(request: Request): Promise<Response> {
   const url = new URL(request.url)
   const named = decodeURIComponent(url.pathname)
   if (url.host !== 'file') return new Response('not found', { status: 404 })
+  // When joined to a teammate's LAN host, fetch the host's file through the authenticated LAN file bridge.
+  if (lanRemote.isActive()) {
+    const remotePath = /^\/[a-zA-Z]:\//.test(named) ? named.slice(1) : named
+    const fetched = await lanRemote.fetchRemoteFile(remotePath)
+    if (!fetched) return new Response('not found', { status: 404 })
+    return previewResponse(remotePath, fetched.bytes)
+  }
   // A file of a backend this machine has no path to is read through its way there.
   const remote = backend.files()?.read(named, PREVIEW_MAX_BYTES)
   if (remote) {

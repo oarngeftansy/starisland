@@ -29,7 +29,20 @@ export function FilesPanel({ windowed = false }: { windowed?: boolean }) {
   const scope = useFilesScope()
   const editor = useCore((s) => s.rpc?.features.includes('file-editor') ?? false)
   const projectFiles = useCore((s) => s.rpc?.features.includes('project-files') ?? false)
-  const updatedAt = useCore((s) => scope?.conversationId ? s.conversations[scope.conversationId]?.updatedAt ?? 0 : 0)
+  const updatedAt = useCore((s) => {
+    if (scope?.conversationId) {
+      const conv = s.conversations[scope.conversationId]
+      const task = conv?.taskId ? s.tasks[conv.taskId] : undefined
+      return Math.max(conv?.updatedAt ?? 0, task?.updatedAt ?? 0)
+    }
+    if (s.section === 'discussions' && s.selectedDiscussionId) {
+      return s.discussions[s.selectedDiscussionId]?.updatedAt ?? 0
+    }
+    if (s.selectedId && s.tasks[s.selectedId]) {
+      return s.tasks[s.selectedId]?.updatedAt ?? 0
+    }
+    return 0
+  })
   const branch = useScopeBranch(scope, updatedAt)
   const [projects, setProjects] = useState<string[]>([])
   useEffect(() => {

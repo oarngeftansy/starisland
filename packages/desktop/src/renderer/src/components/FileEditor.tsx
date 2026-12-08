@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'rea
 import type { FileRead, ResolvedFile } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { canOpenWith } from '../desktop-bridge'
-import { isImagePath, isMarkdownPath } from '../file-links'
+import { isHtmlPath, isImagePath, isMarkdownPath, previewUrl } from '../file-links'
 import { fileQuoteText, quoteFileInChat, useFileQuoteTarget } from '../file-quotes'
 import { closedFile, dropFileDraft, EMPTY_FILE_TABS, expandedFolders, fileScopeKey, fileScopeParams, openedFile, revealedFile, revealedFolder, toggledFolder, updateFileTabs, useFileTabs, type FileScope, type FileTab } from '../file-tabs'
 import { MAX_FILE_TREE_WIDTH, MIN_FILE_TREE_WIDTH, setPreference, usePreferences } from '../preferences'
@@ -28,8 +28,8 @@ const REASON: Record<Extract<FileRead, { kind: 'unavailable' }>['reason'], strin
   unreadable: t('FileEditor.cannotReadFileCheckAccessPermissions')
 }))
 
-function FileContent({ scope, tab, wrap, writable, source, refresh, preview }: {
-  scope: FileScope; tab: FileTab; wrap: boolean; writable: boolean; source: RefObject<FileSourceHandle | null>; refresh: string; preview: boolean
+function FileContent({ scope, tab, wrap, writable, source, refresh, htmlReloadKey, preview }: {
+  scope: FileScope; tab: FileTab; wrap: boolean; writable: boolean; source: RefObject<FileSourceHandle | null>; refresh: string; htmlReloadKey: number; preview: boolean
 }) {
   const rpc = useCore((state) => state.rpc)
   const [result, setResult] = useState<FileRead | null>(null)
@@ -38,7 +38,7 @@ function FileContent({ scope, tab, wrap, writable, source, refresh, preview }: {
   useEffect(() => {
     if (!rpc) return
     let current = true
-    setLoading(true)
+    setLoading((prev) => result ? prev : true)
     void rpc.call('files.read', { ...fileScopeParams(scope), path }).catch(() => ({ kind: 'unavailable', reason: 'unreadable' } as const)).then((read) => {
       if (current) { setResult(read); setLoading(false) }
     })
@@ -47,10 +47,12 @@ function FileContent({ scope, tab, wrap, writable, source, refresh, preview }: {
   const disk = useMemo<FileDisk | null>(() => result?.kind === 'text' ? { text: result.text, mtimeMs: result.mtimeMs ?? null } : null, [result])
   return <div className="file-editor-content" data-file-path={path} aria-busy={loading}>
     {disk
-      ? <FileSource ref={source} scope={scope} tab={tab} disk={disk} wrap={wrap} writable={writable} preview={preview} />
+      ? <FileSource ref={source} scope={scope} tab={tab} disk={disk} wrap={wrap} writable={writable} preview={preview} htmlReloadKey={htmlReloadKey} />
       : result?.kind === 'unavailable' && preview && /\.svg$/i.test(path)
         ? <FileImage path={path} version={refresh} />
-        : <p className="inspector-empty muted" role="status">{result?.kind === 'unavailable' ? REASON[result.reason] : t('FileEditor.readingFile')}</p>}
+        : result?.kind === 'unavailable' && preview && isHtmlPath(path)
+          ? <iframe key={`${path}:${htmlReloadKey}`} className="file-html-preview" title={path} src={previewUrl(path, String(htmlReloadKey))} sandbox="allow-scripts allow-forms allow-modals allow-popups allow-same-origin" referrerPolicy="no-referrer" />
+          : <p className="inspector-empty muted" role="status">{result?.kind === 'unavailable' ? REASON[result.reason] : t('FileEditor.readingFile')}</p>}
   </div>
 }
 
@@ -111,16 +113,30 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
   const more = useRef<HTMLButtonElement>(null)
   const [menu, setMenu] = useState<MenuPoint | null>(null)
   const [refreshCount, setRefreshCount] = useState(0)
-  const refresh = `${focus}:${updatedAt}:${refreshCount}`
+  const [pollCount, setPollCount] = useState(0)
+  const refresh = `${focus}:${updatedAt}:${refreshCount}:${pollCount}`
+  const imageRefresh = `${focus}:${updatedAt}:${refreshCount}`
   const active = state.tabs.find((tab) => tab.file.path === state.active)
   const markdown = active && isMarkdownPath(active.file.path)
+  const html = active && isHtmlPath(active.file.path)
   const svg = active && /\.svg$/i.test(active.file.path)
   const image = active && isImagePath(active.file.path)
   const text = active && (!image || svg)
-  const preview = Boolean((markdown || svg) && active.preview)
+  const preview = Boolean((markdown || svg || html) && active.preview)
   const browsable = editor && roots.length > 0
   const tree = browsable && state.tree
   const expanded = expandedFolders(state, roots)
+
+  // Live preview polling: silently check HTML mtime every 2.5s (iframe only reloads when disk mtimeMs actually changes).
+  useEffect(() => {
+    if (!active || !(html && preview && !active.dirty)) return
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        setPollCount((count) => count + 1)
+      }
+    }, 2500)
+    return () => window.clearInterval(timer)
+  }, [active?.file.path, active?.dirty, html, preview])
 
   useEffect(() => {
     if (editor && active) updateFileTabs(key, (state) => revealedFile(state, roots, active.file.path))
@@ -187,13 +203,24 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
           <div className="file-editor-location">
             <Breadcrumb file={active.file} onFolder={showFolder} />
             {markdown && preview && <MarkdownThemePicker compact />}
-            {(markdown || svg) && <div className="file-editor-mode">
-              <span id={modeLabel} className="visually-hidden">{tr('FileEditor.viewMode', { value1: svg ? 'SVG' : 'Markdown' })}</span>
+            {(image || preview) && (
+              <button
+                type="button"
+                className="tool-button"
+                aria-label={t('BrowserPanel.reload')}
+                data-tooltip={t('BrowserPanel.reload')}
+                onClick={() => setRefreshCount((count) => count + 1)}
+              >
+                <RefreshIcon />
+              </button>
+            )}
+            {(markdown || svg || html) && <div className="file-editor-mode">
+              <span id={modeLabel} className="visually-hidden">{tr('FileEditor.viewMode', { value1: svg ? 'SVG' : html ? 'HTML' : 'Markdown' })}</span>
               <Segmented labelId={modeLabel} value={preview ? 'preview' : 'edit'} options={[{ value: 'edit', label: writable ? t('chatTools.edit') : t('FileEditor.source') }, { value: 'preview', label: t('chatTools.preview') }]} onChange={(mode) => setPreview(mode === 'preview')} />
             </div>}
           </div>
-          {image && !svg ? <FileImage key={active.file.path} path={active.file.path} version={refresh} />
-            : <FileContent key={active.file.path} scope={scope} tab={active} wrap={state.wrap} writable={writable} source={source} refresh={refresh} preview={preview} />}
+          {image && !svg ? <FileImage key={active.file.path} path={active.file.path} version={imageRefresh} />
+            : <FileContent key={active.file.path} scope={scope} tab={active} wrap={state.wrap} writable={writable} source={source} refresh={refresh} htmlReloadKey={refreshCount} preview={preview} />}
         </> : <p className="inspector-empty muted">{tree ? t('FileEditor.selectAFileOnTheLeft') : t('FileEditor.openTheFileTreeToSelectAFile')}</p>}
       </div>
     </div>

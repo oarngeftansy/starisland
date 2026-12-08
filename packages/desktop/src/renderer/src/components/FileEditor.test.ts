@@ -48,6 +48,17 @@ describe('file editor', () => {
     expect(html).toContain('aria-checked="false">编辑</button>')
   })
 
+  it('defaults HTML to live preview and keeps source editing and refresh available', () => {
+    for (const name of ['compare.html', 'board.HTM']) {
+      useFileTabs.setState({ [KEY]: openedFile(EMPTY_FILE_TABS, { path: `/work/app/${name}`, root: '/work/app', relative: name, kind: 'file' }, null) })
+      const html = renderToStaticMarkup(createElement(FileEditor, { scope: SCOPE, updatedAt: 0, editor: true }))
+      expect(html).toContain('HTML 显示方式')
+      expect(html).toContain('aria-checked="true">预览</button>')
+      expect(html).toContain('aria-checked="false">编辑</button>')
+      expect(html).toContain('aria-label="刷新"')
+    }
+  })
+
   it('defaults Markdown to preview and keeps editing available in the file location bar', () => {
     for (const name of ['README.md', 'notes.MD', 'guide.markdown', 'notes.mdown', 'guide.mkd', 'app.ts']) {
       useFileTabs.setState({ [KEY]: openedFile(EMPTY_FILE_TABS, { path: `/work/app/${name}`, root: '/work/app', relative: name, kind: 'file' }, null) })

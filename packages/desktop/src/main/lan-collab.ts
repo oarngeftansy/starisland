@@ -3,9 +3,9 @@ import { execFile } from 'node:child_process'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import { hostname, networkInterfaces, userInfo } from 'node:os'
-import { dirname, extname, join, normalize, resolve } from 'node:path'
+import { dirname, extname, isAbsolute, join, normalize, resolve } from 'node:path'
 import { WebSocket, WebSocketServer } from 'ws'
 import { PROTOCOL_VERSION, RPC_ERROR, coreUrl, type CoreEndpoint } from '@antumi/protocol'
 import type { BackendAccess } from '../shared/backend-location'
@@ -1210,6 +1210,43 @@ export class LanCollabHost {
       return
     }
 
+    if (pathname === '/lan-file' && req.method === 'GET') {
+      if (!collab) {
+        res.writeHead(401)
+        res.end('Unauthorized')
+        return
+      }
+      const rawPath = urlObj.searchParams.get('path')?.trim() ?? ''
+      const normalizedPath = process.platform === 'win32' && /^\/[a-zA-Z]:\//.test(rawPath) ? rawPath.slice(1) : rawPath
+      if (!normalizedPath || !isAbsolute(normalizedPath)) {
+        res.writeHead(400)
+        res.end('Invalid path')
+        return
+      }
+      try {
+        const real = await realpath(normalizedPath)
+        const info = await stat(real)
+        if (!info.isFile() || info.size > 32 * 1024 * 1024) {
+          res.writeHead(404)
+          res.end('Not Found')
+          return
+        }
+        const ext = extname(real).toLowerCase()
+        const mime = MIME_BY_EXT[ext] ?? (ext === '.htm' || ext === '.xhtml' ? 'text/html; charset=utf-8' : ext === '.avif' ? 'image/avif' : ext === '.bmp' ? 'image/bmp' : 'application/octet-stream')
+        const bytes = await readFile(real)
+        res.writeHead(200, {
+          'Content-Type': mime,
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff'
+        })
+        res.end(bytes)
+      } catch {
+        res.writeHead(404)
+        res.end('Not Found')
+      }
+      return
+    }
+
     if (pathname === '/lan-bridge.js' && req.method === 'GET') {
       if (!collab) {
         res.writeHead(401)
@@ -1341,6 +1378,26 @@ export class LanCollabRemoteClient {
 
   isActive(): boolean {
     return this.active !== null
+  }
+
+  async fetchRemoteFile(filePath: string): Promise<{ bytes: Buffer; contentType: string } | null> {
+    const cur = this.active
+    if (!cur) return null
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 10_000)
+    try {
+      const res = await fetch(
+        `${cur.httpOrigin}/lan-file?path=${encodeURIComponent(filePath)}&lan_token=${encodeURIComponent(cur.token)}`,
+        { cache: 'no-store', signal: controller.signal }
+      )
+      if (!res.ok) return null
+      const buf = Buffer.from(await res.arrayBuffer())
+      return { bytes: buf, contentType: res.headers.get('content-type') || 'application/octet-stream' }
+    } catch {
+      return null
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   onStatusChanged(listener: (status: LanCollabStatus | null) => void): () => void {

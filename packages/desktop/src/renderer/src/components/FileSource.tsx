@@ -17,6 +17,7 @@ import { ChatIcon, CheckIcon, CopyIcon, DocumentIcon } from './icons'
 import { FileSelectionComment } from './FileSelectionComment'
 import { isShortcut, useShortcutLabel } from '../keyboard-shortcuts'
 import { createFileSearchPanel, runFileSearchShortcut } from '../file-search-panel'
+import { isHtmlPath, previewUrl } from '../file-links'
 import { FileImage } from './FileImage'
 import { askConfirm } from '../confirm-dialog'
 import { usePreferences } from '../preferences'
@@ -88,8 +89,8 @@ export type FileSourceHandle = { search(): void; save(): void }
 // `disk`: the file changed on disk under unsaved edits; `conflict`: a save found it changed.
 type Notice = 'disk' | 'conflict' | null
 
-export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
-  scope: FileScope; tab: FileTab; disk: FileDisk; wrap: boolean; writable: boolean; preview: boolean; ref?: Ref<FileSourceHandle>
+export function FileSource({ scope, tab, disk, wrap, writable, preview, htmlReloadKey = 0, ref }: {
+  scope: FileScope; tab: FileTab; disk: FileDisk; wrap: boolean; writable: boolean; preview: boolean; htmlReloadKey?: number; ref?: Ref<FileSourceHandle>
 }) {
   const key = fileScopeKey(scope)
   const markdownTheme = usePreferences((state) => state.markdownTheme)
@@ -262,7 +263,25 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
     </div>}
     {preview && (/\.svg$/i.test(path)
       ? <FileImage path={path} text={previewText} />
-      : <div ref={rendered} className="file-markdown-scroll markdown-sheet" data-md-theme={markdownBase} tabIndex={0} role="region" aria-label={t('FileSource.markdownPreview')}><Suspense fallback={<p className="inspector-empty muted" role="status">{t('FileSource.renderingMarkdown')}</p>}><FileMarkdown text={previewText} file={tab.file} scope={scope} theme={markdownTheme} packs={markdownThemePacks} /></Suspense></div>)}
+      : isHtmlPath(path)
+        ? (tab.dirty
+          ? <iframe
+              key={`${path}:dirty`}
+              className="file-html-preview"
+              title={path}
+              srcDoc={previewText}
+              sandbox="allow-scripts allow-forms allow-modals allow-popups allow-same-origin"
+              referrerPolicy="no-referrer"
+            />
+          : <iframe
+              key={`${path}:${disk.mtimeMs ?? ''}:${htmlReloadKey}`}
+              className="file-html-preview"
+              title={path}
+              src={previewUrl(path, `${disk.mtimeMs ?? ''}:${htmlReloadKey}`)}
+              sandbox="allow-scripts allow-forms allow-modals allow-popups allow-same-origin"
+              referrerPolicy="no-referrer"
+            />)
+        : <div ref={rendered} className="file-markdown-scroll markdown-sheet" data-md-theme={markdownBase} tabIndex={0} role="region" aria-label={t('FileSource.markdownPreview')}><Suspense fallback={<p className="inspector-empty muted" role="status">{t('FileSource.renderingMarkdown')}</p>}><FileMarkdown text={previewText} file={tab.file} scope={scope} theme={markdownTheme} packs={markdownThemePacks} /></Suspense></div>)}
     <div className="file-source" hidden={preview} ref={host} onContextMenu={(event) => {
       event.preventDefault()
       const view = editor.current
