@@ -349,7 +349,7 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
                   </>
                 )}
                 {warroom ? (
-                  <span className="discussion-draft-format-flow muted">默认带入五部角色，支持自由 @ 协同，主理人可按需调整分工</span>
+                  <span className="discussion-draft-format-flow muted">默认带入全员角色（含军师红军把关），支持自由 @ 协同，主理人可按需调整分工</span>
                 ) : (
                   <span className="discussion-draft-format-flow muted">{tr('discussionFormats.flowAndTurns', { flow: <b>{DISCUSSION_FORMATS[format].flow}</b>, turns: turns.least === turns.most ? String(turns.most) : `${turns.least}–${turns.most}` })}</span>
                 )}
@@ -387,7 +387,7 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
                     <div className="draft-preset-actions">
                       {members.length !== presetRoster.members.length && (
                         <button type="button" className="link-button" disabled={busy} onClick={restoreFullPreset}>
-                          一键全选五部
+                          一键全选全员
                         </button>
                       )}
                       <button

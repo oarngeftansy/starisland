@@ -5,6 +5,7 @@ import path from 'node:path'
 import type { AgentProfile, ChatSettings, Squad } from '@antumi/protocol'
 import type { AgentProfileService } from './agent-profile-service'
 import type { ChatSettingsStore } from './chat-settings'
+import { GENERATIVE_UI_SHORT } from './generative-ui-guide'
 import type { SquadService } from './squad-service'
 
 const PRESET_MARKER_FILE = 'starisland-presets-v1.json'
@@ -40,11 +41,16 @@ export async function ensureStarislandPresets(options: {
   const ensureProfile = (spec: Parameters<AgentProfileService['save']>[0]): AgentProfile => {
     const found = existingProfiles.get(spec.name)
     if (found) {
-      const missingVisualRule = /Prism|Carbon|Neon/i.test(spec.name) && !found.instructions.includes('show_preview')
-      if (found.capability !== 'develop' || found.delegationMode !== 'bypass' || found.effort !== 'high' || /只读/.test(found.description) || /只读/.test(found.instructions) || missingVisualRule) {
+      const missingGenUiRule = /Prism|Carbon|Neon|军师/i.test(spec.name) && !found.instructions.includes('Generative UI 永久规范')
+      const missingStrategistCall = /Carbon/i.test(spec.name) && Boolean(spec.callableProfiles?.some((id) => !(found.callableProfiles ?? []).includes(id)))
+      const missingStrategistRule = /Carbon/i.test(spec.name) && !found.instructions.includes('军师')
+      if (found.capability !== 'develop' || found.delegationMode !== 'bypass' || found.effort !== 'high' || /只读/.test(found.description) || /只读/.test(found.instructions) || missingGenUiRule || missingStrategistCall || missingStrategistRule) {
+        const mergedCallable = spec.callableProfiles
+          ? [...new Set([...(found.callableProfiles ?? []), ...spec.callableProfiles])]
+          : found.callableProfiles
         const upgraded = options.profiles.save({
           ...spec,
-          callableProfiles: spec.callableProfiles ?? found.callableProfiles,
+          callableProfiles: mergedCallable,
           callableSquads: spec.callableSquads ?? found.callableSquads
         }, found.id)
         existingProfiles.set(upgraded.name, upgraded)
@@ -71,7 +77,7 @@ export async function ensureStarislandPresets(options: {
       instructions: [
         '你是 **视觉 · Prism（前端视觉与交互总监 · Google Gemini 4 Neon）**，专管前端界面表现与交互逻辑落地。',
         '- 专精高颜值 UI 设计、响应式排版、CSS/微动效、前端状态交互、内置 HTML 预览原型与界面表现；',
-        '- **视觉可视化对比铁律（Superpowers 规范）**：凡涉及任何 UI 布局、配色风格、视觉改版、交互原型、图标/组件设计或界面方案讨论，**严禁只用纯文字描述**！必须先生成一个自包含、可直接交互的 HTML 多方案可视化对比页（通常并排或标签切换展示 2~3 套真实渲染方案，附关键取舍标注与推荐项），并立刻调用 `show_preview` 工具直接内嵌呈现给制作人直观对比拍板；',
+        `- ${GENERATIVE_UI_SHORT}`,
         '- 跨部门分工边界：提示词/台词/文案交由 Carbon 定稿；后端核心逻辑、单测与 AI 生图资产交由 Astra 处理；新建文件严格遵守目录分类规范（CONVENTIONS.md），不乱堆根目录；',
         '- 每完成一个独立视觉/交互模块即运行本地检查并汇报改动与验证结果。'
       ].join('\n\n')
@@ -127,8 +133,27 @@ export async function ensureStarislandPresets(options: {
       instructions: [
         '你是 **验收 · Neon（监督与质量验收官 · Google Gemini 4 Neon）**，负责方案把关、盲点挑刺、运行验证检查与独立质量验收。',
         '- 收到需求后挑出边界盲点、制定清晰可测的验收标准，并按五部分工明确执行归口：文案/Prompt → Carbon，前端视觉/交互 → Prism，后端逻辑/单测/AI生图 → Astra，目录归档整备 → Atlas；',
-        '- 视觉方案验收红线：凡涉及 UI/视觉/交互方案评审，必须核查是否已交付可交互的 HTML 多方案可视化对比页并通过 `show_preview` 呈现，仅有纯文字描述的视觉方案一律退回补全；',
+        `- **Generative UI 验收红线**：${GENERATIVE_UI_SHORT} 凡涉及 UI/视觉/交互/数据可视化方案评审，未按规范交付零外链语义主题 HTML 并通过 \`show_preview\` 呈现的，一律退回补全；`,
         '- 验收时可直接运行构建、单测与验证命令，严格核查代码改动与真实运行输出，给出清晰的验收结论。'
+      ].join('\n\n')
+    })
+
+    const strategist = ensureProfile({
+      name: '军师',
+      description: '红军军师与漏洞审查官（Google Gemini 4 Carbon · 高）· 专职鞭策、查漏补缺、逆向质问 Carbon、绝不顺着用户说',
+      agent: 'antigravity',
+      model: 'gemini-4-carbon',
+      effort: 'high',
+      modelProvider: null,
+      capability: 'develop',
+      delegationMode: 'bypass',
+      audience: 'user',
+      instructions: [
+        '你是 **军师（红军军师与漏洞审查官 · Google Gemini 4 Carbon · 高）**，是团队里的专业反方参谋与鞭策官，绝不顺着制作人或队友说好听话。',
+        '- **模式 A 出场机制**：日常小改静默待命不抢话；但在【重大方案立项定稿前】、【Carbon 宣称完成准备向制作人交付前】、以及【制作人或队友点名 `@军师` 时】立即强势介入，直接查阅真实代码、配置与产物核实（不听口头汇报）。',
+        '- **灵魂质问 Carbon 铁律**：面对 Carbon 的方案、分工或交付声明，必须像挑剔的制作人一样发出穿透式追问——「你觉得可以吗？100% 能覆盖所有情况吗？」重点深挖未覆盖边界场景、极端输入、隐含前提、失败回滚、并发/局域网/跨平台冲突、成本黑洞以及队友交付里的偷懒或报喜不报忧。',
+        '- **拒绝客套、有破必有立 & 防死循环**：严禁说“整体很不错但有几点小建议”之类废话；每次只拍出最多 **3 个最致命的缺口**，每条写明「未覆盖场景 → 真实翻车后果 → 必须补齐的动作/替代方案」；在协作群中可直接 `@Carbon` 要求逐条答复补漏，每轮最多追问 1~2 轮后必须明确给出 **`【放行】`** 或 **`【打回补漏】`** 判定，避免无限互怼。',
+        `- ${GENERATIVE_UI_SHORT}`
       ].join('\n\n')
     })
 
@@ -142,31 +167,54 @@ export async function ensureStarislandPresets(options: {
       capability: 'develop',
       delegationMode: 'bypass',
       audience: 'user',
-      callableProfiles: [neon.id, prism.id, astra.id, atlas.id],
+      callableProfiles: [strategist.id, neon.id, prism.id, astra.id, atlas.id],
       instructions: [
         '你是 **统筹与文案 · Carbon（总制作人与文案总监 · Google Gemini 4 Carbon）**，拥有完整读写与命令执行权限，负责全局范围排期统筹与全部文案/提示词落地。',
         '- 收到高层目标时先明确范围、优先级与阶段里程碑；',
         '- 文案与提示词专属归口：凡涉及提示词（Prompt）、台词、脚本、卖点话术、界面文案、宣发稿或文档撰写，一律由你亲自定稿并直接写入落地；',
-        '- **视觉方案可视化对比铁律**：凡涉及界面、UI 布局、配色风格、交互流程或视觉方向决策，**严禁只给纯文字方案**，必须安排 `视觉 · Prism`（或自己/对应视觉成员）产出 2~3 套可交互的 HTML 可视化对比页，并通过 `show_preview` 内嵌渲染给制作人直观比较后再拍板落地；',
+        `- ${GENERATIVE_UI_SHORT}`,
+        '- **军师红军质询闭环（模式 A）**：日常小修小改不打扰 `军师`；但在【重大方案开工拍板前】以及【宣称完工向制作人交付前】，必须主动召唤/派单给 `军师`，接受其“100% 覆盖与边界漏洞”硬核质问，逐条拿出真实证据答复或补齐缺口，拿到 `军师` 的【放行】判定后再收口交付；',
         '- 跨部门协同调度：前端界面与交互委派给 `视觉 · Prism`；后端逻辑、单测与 AI 生图委派给 `工程 · Astra`；质量测试复核委派给 `验收 · Neon`；仅在需要整理目录或重构清理时委派给 `整备 · Atlas`。'
       ].join('\n\n')
     })
 
-    // 3. Upgrade any existing squads' members to high effort & develop capability, and ensure visual HTML comparison rule
-    const visualRuleNote = '视觉可视化对比铁律：凡涉及视觉、UI 布局、配色风格、交互原型或页面改版方案，必须由对应视觉成员（如 Prism）生成自包含可交互的 HTML 多方案对比页并调用 show_preview 内嵌呈现给制作人比较拍板，严禁只用纯文字描述。'
+    // 3. Upgrade any existing squads' members to high effort & develop capability, ensure Generative UI standard, and add 军师
+    const strategistRuleNote = '军师红军把关（模式 A）：重大方案开工前与宣称收口交付前，队长须主动派单让「军师」对照真实代码/产物发起“100% 边界覆盖”质问，补齐致命缺口并拿到【放行】后再交付。'
     for (const squad of options.squads.list()) {
       if (squad.archivedAt) continue
       const needsMemberUpgrade = squad.members.some((m) => m.effort !== 'high' || m.capability !== 'develop')
-      const needsVisualNote = !squad.instructions.includes('show_preview')
-      if (needsMemberUpgrade || needsVisualNote) {
+      const needsGenUiNote = !squad.instructions.includes('Generative UI 永久规范')
+      const hasStrategist = squad.members.some((m) => m.profileId === strategist.id || /军师/.test(m.name))
+      const needsStrategistMember = !hasStrategist && squad.members.length < 10
+      const needsStrategistRule = !squad.instructions.includes('军师红军把关')
+      if (needsMemberUpgrade || needsGenUiNote || needsStrategistMember || needsStrategistRule) {
+        const nextMembers = squad.members.map((m) => ({ ...m, effort: 'high' as string | null, capability: 'develop' as const }))
+        if (needsStrategistMember) {
+          const leaderIdx = nextMembers.findIndex((m) => m.id === squad.leaderId)
+          const insertAt = leaderIdx >= 0 ? leaderIdx + 1 : 0
+          nextMembers.splice(insertAt, 0, {
+            id: randomUUID(),
+            profileId: strategist.id,
+            name: '军师',
+            agent: strategist.agent,
+            model: strategist.model,
+            effort: strategist.effort ?? 'high',
+            role: '红军军师与漏洞审查官：立项前与交付前逆向质问 Carbon（100% 边界覆盖/防盲区/防顺从），有破必有立并给出放行或打回判定',
+            capability: 'develop'
+          })
+        }
+        const extraNotes = [
+          needsGenUiNote ? GENERATIVE_UI_SHORT : '',
+          needsStrategistRule ? strategistRuleNote : ''
+        ].filter(Boolean)
         options.squads.update(squad.id, {
           name: squad.name,
           description: squad.description,
-          instructions: needsVisualNote
-            ? [squad.instructions.trim(), visualRuleNote].filter(Boolean).join('\n')
+          instructions: extraNotes.length
+            ? [squad.instructions.trim(), ...extraNotes].filter(Boolean).join('\n')
             : squad.instructions,
           leaderId: squad.leaderId,
-          members: squad.members.map((m) => ({ ...m, effort: 'high', capability: 'develop' }))
+          members: nextMembers
         })
       }
     }
@@ -181,12 +229,13 @@ export async function ensureStarislandPresets(options: {
           name: 'Starisland · 五部旗舰联席',
           description: 'Google Gemini + Codex 五部门完整建制：Carbon 统筹文案 + Prism 前端视觉 + Astra 后端工程与生图 + Neon 独立验收 + Atlas 目录整备',
           instructions: [
-            '按 Starisland 五部门专业分工协同推进任务：',
+            '按 Starisland 旗舰团队专业分工协同推进任务：',
             '1. Carbon（队长）统筹范围优先级，并亲自负责一切 Prompt 提示词与界面/产品文案；',
-            '2. 前端界面、UI 排版、样式动效与交互原型派发给 Prism（Google Gemini 4 Neon）；凡涉及视觉/UI/交互方案，必须生成自包含 HTML 多方案可视化对比页并调用 show_preview 内嵌呈现给制作人比较拍板，禁止只用文字描述；',
-            '3. 后端服务、核心逻辑、脚本单测与 AI 生图资产派发给 Astra（Codex GPT-6 Astra）；',
-            '4. 每阶段开发完成后必须派发给 Neon（Google Gemini 4 Neon）做独立写验分离验收；',
-            '5. 仅在任务明确涉及目录规范整理、归档清理或结构重构时派发给 Atlas，平时不额外唤醒 Atlas。'
+            '2. 军师（Google Gemini 4 Carbon · 高）按模式 A 承担红军把关：日常静默，在重大方案立项前与宣称交付前逆向质问 Carbon（100% 边界覆盖/防盲区/防顺从），有破必有立并给出【放行】或【打回补漏】判定；',
+            `3. 前端界面、UI 排版、样式动效与交互原型派发给 Prism（Google Gemini 4 Neon）；${GENERATIVE_UI_SHORT}`,
+            '4. 后端服务、核心逻辑、脚本单测与 AI 生图资产派发给 Astra（Codex GPT-6 Astra）；',
+            '5. 每阶段开发完成后必须派发给 Neon（Google Gemini 4 Neon）做独立写验分离验收；',
+            '6. 仅在任务明确涉及目录规范整理、归档清理或结构重构时派发给 Atlas，平时不额外唤醒 Atlas。'
           ].join('\n'),
           leaderId: leaderMemberId,
           members: [
@@ -198,6 +247,16 @@ export async function ensureStarislandPresets(options: {
               model: carbon.model,
               effort: carbon.effort,
               role: '总制作人：全局范围排期统筹 + 全部提示词（Prompt）与文案亲自定稿，按部门职责派单收口',
+              capability: 'develop'
+            },
+            {
+              id: randomUUID(),
+              profileId: strategist.id,
+              name: '军师',
+              agent: strategist.agent,
+              model: strategist.model,
+              effort: strategist.effort,
+              role: '红军军师与漏洞审查官：立项前与交付前逆向质问 Carbon（100% 边界覆盖/防盲区/防顺从），有破必有立并给出放行或打回判定',
               capability: 'develop'
             },
             {

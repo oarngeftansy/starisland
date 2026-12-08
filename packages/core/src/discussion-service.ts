@@ -124,7 +124,7 @@ export type DiscussionEvents = {
 
 export type DiscussionDeps = {
   conversations: Pick<ConversationService,
-    'create' | 'get' | 'continue' | 'send' | 'messages' | 'chatPage' | 'replyOf' | 'interrupt' | 'respond' | 'delete' | 'stop' | 'validateStartOptions' | 'capacityAvailable' | 'setAdditionalProjects' | 'delegationReceipt' | 'supportsImageInput' | 'setOption'>
+    'create' | 'get' | 'continue' | 'send' | 'messages' | 'chatPage' | 'replyOf' | 'interrupt' | 'respond' | 'delete' | 'stop' | 'validateStartOptions' | 'capacityAvailable' | 'setAdditionalProjects' | 'delegationReceipt' | 'supportsImageInput' | 'setOption'> & Partial<Pick<ConversationService, 'ensureCapacity'>>
   attachments: AttachmentStore
   sweeper?: AttachmentSweeper
   events: DiscussionEvents
@@ -227,7 +227,8 @@ export class DiscussionService {
       await this.deps.conversations.validateStartOptions(member.agent, { permissionMode: this.memberPermissionMode(parsed.format, member.agent), model: member.model, effort: member.effort }, member.modelProvider)
     }
     for (const agent of new Set(parsed.members.map((member) => member.agent))) {
-      if (!this.deps.conversations.capacityAvailable(agent)) throw new Rejection('agent-capacity')
+      const ok = this.deps.conversations.ensureCapacity ? await this.deps.conversations.ensureCapacity(agent) : this.deps.conversations.capacityAvailable(agent)
+      if (!ok) throw new Rejection('agent-capacity')
     }
     const id = randomUUID()
     const at = this.now()
@@ -428,7 +429,8 @@ export class DiscussionService {
       }
       const warroom = isWarRoom(discussion.format)
       await this.deps.conversations.validateStartOptions(member.agent, { permissionMode: this.memberPermissionMode(discussion.format, member.agent), model: member.model, effort: member.effort }, member.modelProvider)
-      if (!this.deps.conversations.capacityAvailable(member.agent)) throw new Rejection('agent-capacity')
+      const ok = this.deps.conversations.ensureCapacity ? await this.deps.conversations.ensureCapacity(member.agent) : this.deps.conversations.capacityAvailable(member.agent)
+      if (!ok) throw new Rejection('agent-capacity')
       const memberId = randomUUID()
       const conversationId = randomUUID()
       const last = this.db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS next FROM discussion_members WHERE discussion_id = ?').get(id)

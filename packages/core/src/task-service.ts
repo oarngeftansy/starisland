@@ -76,7 +76,7 @@ export type BranchNamer = (agent: AgentKind, title: string, modelProvider: strin
 const SLUG_WAIT_MS = 10_000
 
 // What a task needs of its chat.
-export type TaskConversations = Pick<ConversationService, 'startForTask' | 'send' | 'markUnattended' | 'savePlan' | 'stopForTask' | 'deleteForTask' | 'get' | 'runUsage' | 'capacityAvailable' | 'validateStartOptions' | 'pickedProvider' | 'unattendedStartMode'> & Partial<Pick<ConversationService, 'prepareInvestigationHandoff' | 'publishTaskConversation' | 'sourceDeliveryReceipt' | 'takeDeferredOpening' | 'sentRef'>>
+export type TaskConversations = Pick<ConversationService, 'startForTask' | 'send' | 'markUnattended' | 'savePlan' | 'stopForTask' | 'deleteForTask' | 'get' | 'runUsage' | 'capacityAvailable' | 'validateStartOptions' | 'pickedProvider' | 'unattendedStartMode'> & Partial<Pick<ConversationService, 'prepareInvestigationHandoff' | 'publishTaskConversation' | 'sourceDeliveryReceipt' | 'takeDeferredOpening' | 'sentRef' | 'ensureCapacity'>>
 
 export type TaskSquads = {
   preparing(id: string): boolean
@@ -717,7 +717,9 @@ export class TaskService {
       throw new Rejection('invalid-task')
     }
     if (initial) this.checkSourceInitial(task, initial, unattended !== undefined)
-    if (!chats.capacityAvailable(agent, initial?.id ?? task.conversationId)) throw new Rejection('agent-capacity')
+    const targetCap = initial?.id ?? task.conversationId
+    const hasCap = chats.ensureCapacity ? await chats.ensureCapacity(agent, targetCap) : chats.capacityAvailable(agent, targetCap)
+    if (!hasCap) throw new Rejection('agent-capacity')
     return this.launchChat(task, async () => {
       const launch = { ...task.launch, ...options, ...(task.conversationId && !initial ? { modelProvider: chats.get(task.conversationId).modelProvider ?? null } : {}), ...(profile?.modelProvider ? { modelProvider: profile.modelProvider } : {}) }
       // Unattended: the agent's own mode for how far the run may go, as its model takes it.
@@ -1083,7 +1085,9 @@ export class TaskService {
     if (!agent) throw new Rejection('invalid-task')
     const initial = this.sourceInitial(task)
     if (initial) this.checkSourceInitial(task, initial, false)
-    if (!chats.capacityAvailable(agent, initial?.id ?? task.conversationId)) throw new Rejection('agent-capacity')
+    const targetCap = initial?.id ?? task.conversationId
+    const hasCap = chats.ensureCapacity ? await chats.ensureCapacity(agent, targetCap) : chats.capacityAvailable(agent, targetCap)
+    if (!hasCap) throw new Rejection('agent-capacity')
     return this.launchChat(task, async () => {
       const dependencies = this.dependenciesOf(task)
       const images = await this.images(task)

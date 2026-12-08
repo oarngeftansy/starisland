@@ -17,6 +17,7 @@ import { z } from 'zod'
 import { AgentKind, agentDescriptor, connectRpc, coreUrl, canDelegate, imageMarker, isPreviewImage, PREVIEW_EXTENSIONS, PREVIEW_FILES_MAX, PREVIEW_LAYOUTS, previewLayout, PreviewInput, SHOW_PREVIEW_TOOL, type ChatImage, type Conversation, type PreviewLayout, type RpcConnection } from '@antumi/protocol'
 import { readCoreEndpoint, antumiPaths } from '@antumi/protocol/node'
 import { AttachmentStore } from './attachment-store'
+import { GENERATIVE_UI_SHORT } from './generative-ui-guide'
 import { BROWSER_ARGUMENTS, BROWSER_TOOL_SPECS, browserToolsOverCore, type BrowserTools, type ToolOutcome } from './mcp-browser-tools'
 import { HISTORY_ARGUMENTS, HISTORY_TOOL_SPECS, historyToolsOverCore, type HistoryTools } from './mcp-history-tools'
 import { TERMINAL_ARGUMENTS, TERMINAL_TOOL_SPECS, terminalToolsOverCore, type TerminalTools } from './mcp-terminal-tools'
@@ -49,7 +50,8 @@ const PREVIEW_TOOL = {
     '一个文件用 path。几个相关的（改动前后、几种方案、一组截图）放进 files 一次展示，每个配一句 title；不要分开调多次，也不要自己把图拼成一张。' +
     'layout 可选：compare 并排（2–4 张图）、tabs 一次一个来回切换、grid 缩略图网格；不填就按数量选。一组里有 HTML 时只能是 tabs。' +
     '文件要已经写到磁盘上，用绝对路径。HTML 里可以用相对路径引用同目录的样式和图片；页面跟随用户的浅色/深色主题，不能访问网络。' +
-    '要给用户看截图就用它，不要只在回复里写文件路径。',
+    '要给用户看截图就用它，不要只在回复里写文件路径。' +
+    GENERATIVE_UI_SHORT,
   inputSchema: {
     type: 'object',
     properties: {

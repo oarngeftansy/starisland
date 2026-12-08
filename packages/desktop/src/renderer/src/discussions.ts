@@ -64,9 +64,20 @@ export function setDiscussionMemberModel(id: string, memberId: string, model: st
   return perform((rpc) => rpc.call('discussions.setMemberModel', { id, memberId, model, ...(effort ? { effort } : {}) }))
 }
 
-// Build default war-room roster from active saved agent profiles (e.g. Carbon / Astra / Prism / Neon / Atlas).
+// Build default war-room roster from active saved agent profiles (Carbon / 军师 / Prism / Astra / Neon / Atlas).
 export function defaultWarRoomMembers(profiles: readonly AgentProfile[], installed: readonly AgentKind[]): { members: DiscussionMemberFields[]; chair: number } {
-  const active = profiles.filter((profile) => !profile.archivedAt && (installed.length === 0 || installed.includes(profile.agent)))
+  const rank = (name: string): number => {
+    if (/carbon|统筹/i.test(name)) return 0
+    if (/军师/.test(name)) return 1
+    if (/prism|视觉/i.test(name)) return 2
+    if (/astra|工程/i.test(name)) return 3
+    if (/neon|验收/i.test(name)) return 4
+    if (/atlas|整备/i.test(name)) return 5
+    return 10
+  }
+  const active = profiles
+    .filter((profile) => !profile.archivedAt && (installed.length === 0 || installed.includes(profile.agent)))
+    .sort((a, b) => rank(a.name) - rank(b.name))
   const seen = new Set<string>()
   const picked: DiscussionMemberFields[] = []
   for (const profile of active) {
@@ -90,7 +101,7 @@ export function defaultWarRoomMembers(profiles: readonly AgentProfile[], install
     if (picked.length === 0) picked.push({ agent: first, effort: 'high', name: 'Carbon', role: '主理人与方案统筹，负责拆解需求与把控整体节奏' })
     if (picked.length < 2) picked.push({ agent: second, effort: 'high', name: 'Astra', role: '全栈工程执行，负责写代码、调试与验证落地' })
   }
-  const chairIdx = picked.findIndex((member) => /carbon|主理|统筹/i.test(member.name) || /统筹|主理/.test(member.role ?? ''))
+  const chairIdx = picked.findIndex((member) => (/carbon|主理|统筹/i.test(member.name) || /统筹|主理/.test(member.role ?? '')) && !/军师/.test(member.name))
   return { members: picked, chair: chairIdx >= 0 ? chairIdx : 0 }
 }
 

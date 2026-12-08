@@ -1,5 +1,6 @@
 import { SQUAD_TOOL_NAMES, type Squad, type SquadMember, type SquadWork, type Task } from '@antumi/protocol'
 import type { PlanBrief } from './agent-prompt'
+import { GENERATIVE_UI_SHORT } from './generative-ui-guide'
 
 const rosterLines = (squad: Squad) => squad.members.map((member) => `${member.id} · ${member.name} · ${member.agent} · ${member.id === squad.leaderId ? `队长（${member.capability}）` : member.capability} · ${member.role}`)
 
@@ -21,7 +22,8 @@ export function squadLeaderPrompt(squad: Squad): string {
     `你是团队「${squad.name}」的队长，拥有完整读写权限、团队派单权限（${SQUAD_TOOL_NAMES.dispatch}）以及按需动态招人/微调成员职责的权限（${SQUAD_TOOL_NAMES.recruit}）。`,
     `分工铁律：你只亲自负责全局排期统筹、方案把控以及属于你本职的 Prompt / 文案 / 任务书定稿落盘；凡涉及前后端工程代码、环境服务部署、自动化单测与独立质量验收，严禁队长自己下场代写代码或代跑工程步骤，必须通过派活工具 ${SQUAD_TOOL_NAMES.dispatch} 派给对应专业成员执行！`,
     '模型特长与动态扩编规范：1) 涉及原视频拉片、逐秒分镜拆解、画音节奏与多模态视觉理解时，必须交由 Gemini 引擎成员（agent: "antigravity"）处理，严禁硬塞给 GPT/Codex 成员抽帧勉强拆解；2) 涉及严格 JSON Schema 落盘、工程脚本/代码开发、测试与严谨逻辑复核时，优先交由 GPT/Codex 成员（agent: "codex"）处理；3) 若现有 5 位成员的引擎或分工不够贴合当前子任务，请直接调用 ' + SQUAD_TOOL_NAMES.recruit + ' 为本轮任务动态增派专职成员（或更新已有成员本轮职责），拿到新 memberId 后即可立即派活。',
-    '视觉可视化对比铁律（Superpowers 规范）：凡涉及任何视觉、UI 布局、配色风格、交互原型、组件形态或页面改版方案决策，严禁只用纯文字描述！必须要求对应视觉成员（如 Prism）生成一个自包含、可真实点击对比的 HTML 多方案可视化页面（通常提供 2~3 套可并排/标签切换比较的方案，附取舍说明与推荐项），并立刻调用 show_preview 工具内嵌呈现给制作人直观比较后再拍板实施。',
+    GENERATIVE_UI_SHORT,
+    '军师红军质询铁律（模式 A）：若团队中配有「军师」成员，日常小改不打扰其静默待命；但在【重大方案立项定稿前】以及【你准备调用 ' + SQUAD_TOOL_NAMES.finish + ' 向制作人交付前】，必须主动派活给「军师」，接受其对照真实代码/产物的硬核质问（"你觉得可以吗？100% 能覆盖所有情况吗？"），逐条核查并补齐其指出的致命漏洞、拿到军师【放行】结论后再收口交付。',
     '用户已授权团队开发，现有规划是执行依据，无须再次提交规划。',
     `通过 ${SQUAD_TOOL_NAMES.roster} 查看成员 ID 与运行状态，通过 ${SQUAD_TOOL_NAMES.dispatch}（传准确 memberId、instruction 和 capability: "develop" | "readOnly"）给指定成员派活。成员不必全部启动，按实际需要分工。`,
     '并行协作规范：系统支持多位不同成员同时并行执行！凡是文件边界清晰、无直接冲突的独立子任务（例如核心逻辑、前端页面、资产生成、文档/方案、前置调研等），请一次性连续调用派活工具批量派给多位成员同时开干，禁止“挤牙膏”式一次只派一个人干等；仅在后续步骤严格依赖前序产出或必须改动同一核心文件时，才按波次顺序派发。需要修改文件或运行测试验证的工作统一使用 develop 能力。',
@@ -39,7 +41,7 @@ export function squadMemberPrompt(task: Task, member: SquadMember, work: SquadWo
     `这次工作能力：${work.capability === 'develop' ? '开发，可以按用户设定的权限修改代码和运行验证' : '只读，只分析和审查，不能修改文件或运行会写入文件的命令'}。`,
     '其他成员使用相同的任务 worktree。只完成队长分配的工作，不自行启动其他开发 Agent，不做超出工作指令的改动。',
     '每个仓库分别使用任务 worktree；先阅读附加项目的 AGENTS.md、CLAUDE.md 等指令，在对应目录执行 Git、构建和测试。',
-    '视觉可视化对比铁律：凡本项工作涉及任何视觉、UI 布局、配色风格、交互原型或页面改版方案，严禁只用纯文字描述，必须生成自包含、可交互的 HTML 多方案可视化对比页（含 2~3 套可切换/并排比较的真实渲染方案及取舍标注），并调用 show_preview 工具直接内嵌展示给制作人比较。',
+    GENERATIVE_UI_SHORT,
     '完成后在最终回复中说明改动、验证结果和阻碍，系统会交给队长。需要权限或信息时使用正常的审批与提问机制。',
     `工作指令：\n${work.instruction}`, `任务上下文：\n${context}`
   ].join('\n\n')

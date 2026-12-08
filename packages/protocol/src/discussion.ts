@@ -10,7 +10,7 @@ import { MAX_TASK_REPOS } from './task'
 // what the others said since and answers it; then the chair sums up. They read and never change.
 
 export const MIN_DISCUSSION_MEMBERS = 2
-export const MAX_DISCUSSION_MEMBERS = 5
+export const MAX_DISCUSSION_MEMBERS = 10
 export const MAX_DISCUSSION_ROUNDS = 5
 export const DEFAULT_DISCUSSION_ROUNDS = 3
 export const MAX_DISCUSSION_REQUIREMENTS = 10000

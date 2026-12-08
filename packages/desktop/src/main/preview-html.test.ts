@@ -77,18 +77,25 @@ describe('HTML preview media', () => {
   it.each(['<!doctype html>', '\uFEFF\n<!-- generated -->\n<!DOCTYPE html>'])('preserves standards mode with %s', (prefix) => {
     const original = `${prefix}<html><head><script>window.started = true</script></head><body><video autoplay controls></video></body></html>`
     const rendered = previewHtml(original)
-    expect(rendered.startsWith(`${prefix}<html><head><script>`)).toBe(true)
+    expect(rendered.startsWith(`${prefix}<html><head><style data-starisland-genui>`)).toBe(true)
+    expect(rendered).toContain('--background:')
+    expect(rendered).toContain('themechange')
     expect(rendered.indexOf(PREVIEW_MEDIA_SCRIPT)).toBeLessThan(rendered.indexOf('window.started'))
     expect(rendered.endsWith('<script>window.started = true</script></head><body><video autoplay controls></video></body></html>')).toBe(true)
   })
 
-  it('keeps fragments intact after installing the media gate', () => {
+  it('keeps fragments intact after installing the theme and media gate', () => {
     const original = '<video autoplay controls src="movie.mp4"></video>'
-    expect(previewHtml(original)).toBe(`<script>${PREVIEW_MEDIA_SCRIPT}</script>${original}`)
+    const rendered = previewHtml(original)
+    expect(rendered.startsWith('<style data-starisland-genui>')).toBe(true)
+    expect(rendered).toContain(PREVIEW_MEDIA_SCRIPT)
+    expect(rendered.endsWith(original)).toBe(true)
   })
 
   it('keeps attributes on the original html and head elements', () => {
     const original = '<!doctype html>\n<html lang="zh">\n<head data-player="video"><title>Preview</title></head><body></body></html>'
-    expect(previewHtml(original)).toContain(`<html lang="zh">\n<head data-player="video"><script>${PREVIEW_MEDIA_SCRIPT}</script><title>`)
+    const rendered = previewHtml(original)
+    expect(rendered).toContain('<html lang="zh">\n<head data-player="video"><style data-starisland-genui>')
+    expect(rendered).toContain(`${PREVIEW_MEDIA_SCRIPT}</script><title>`)
   })
 })

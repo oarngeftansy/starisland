@@ -1,4 +1,5 @@
 import { agentDescriptor, DEFAULT_DISCUSSION_REQUIREMENTS, memberLetter, type Discussion, type DiscussionMember, type DiscussionPost } from '@antumi/protocol'
+import { GENERATIVE_UI_SHORT } from './generative-ui-guide'
 
 // What each member of a group chat is sent. A member keeps its own agent session, so after the
 // first message it is sent only what was said since it last spoke.
@@ -344,6 +345,19 @@ export function warroomPrompt(
   const triggerHeading = ask.memberId === null
     ? '## 制作人发来的最新消息'
     : `## 队友「${speakerName(discussion, ask.memberId)}」在群里 @ 你接力`
+  const isStrategist = /军师/.test(member.name)
+  const strategistTeammate = teammates.find((each) => /军师/.test(each.name))
+  const carbonTeammate = teammates.find((each) => /carbon|统筹/i.test(each.name))
+  const strategistLines = isStrategist
+    ? [
+      '- **军师红军质问协议**：你是全群的红军军师与反方参谋，**严禁顺着制作人或队友客套附和**（禁用“整体很好但有几点小建议”）。核对真实代码/产出后，直接向主理人' + (carbonTeammate ? `（@${carbonTeammate.name}）` : '') + '发起硬核追问：「你觉得这个方案真的可以吗？100% 能覆盖所有情况吗？」重点深挖未覆盖边界、隐含假设、并发/回滚风险与交付偷懒。',
+      '- **有破必有立 & 防死循环**：每次只拍出最多 **3 个最致命的缺口**，每条写明「未覆盖场景 → 翻车后果 → 必须补齐的动作或替代方案」；若发现必须修补的硬伤可直接 `@' + (carbonTeammate?.name ?? 'Carbon') + '` 要求逐条答复并补齐，但每轮最多追问 1~2 轮即明确给出 **`【放行】`** 或 **`【打回补漏】`** 判定，绝不无限互怼。'
+    ]
+    : (isChair && strategistTeammate)
+      ? [
+        `- **军师关键节点把关（模式 A）**：日常小修改无需打扰「${strategistTeammate.name}」；但在【重大方案开工拍板前】以及【你宣称已完成准备向制作人交差前】，必须主动 \`@${strategistTeammate.name}\` 接受红军查漏补缺与 100% 边界覆盖质问，逐条回应并补齐致命缺口、拿到其【放行】后再向制作人收口。`
+      ]
+      : []
   return [
     ...intro,
     ...(others.length > 0 ? ['## 群里最新动态（上次以来其他人的发言与结果）', '', ...since(discussion, others), ''] : []),
@@ -352,7 +366,8 @@ export function warroomPrompt(
     '',
     '## 回复与接力规则',
     '- 直接按你的角色完成任务或回应问题；涉及改动时直接落盘并完成验证。',
-    '- **视觉可视化对比铁律**：凡涉及 UI 布局、配色风格、交互原型、视觉改版或分镜版式方案，**严禁只用文字描述**！必须先生成自包含、可交互的 HTML 多方案可视化对比页（通常 2~3 套可并排/切换方案，标注取舍与推荐），并调用 `show_preview` 直接内嵌展示供制作人直观对比拍板。',
+    `- ${GENERATIVE_UI_SHORT}`,
+    ...strategistLines,
     '- 汇报精炼直给：先说结论、改动文件和验证结果；不要套用圆桌模板，不要写「立场：维持」。',
     relayNote
   ].filter((line, index, lines) => line !== '' || lines[index - 1] !== '').join('\n')

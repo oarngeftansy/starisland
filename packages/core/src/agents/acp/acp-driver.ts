@@ -440,7 +440,7 @@ export class AcpDriver implements ChatDriver {
     // ACP has no system prompt, so the start note goes ahead of the process's first prompt, and
     // only on the wire: the chat, its search and its handoffs show the message alone. A command
     // goes as it is, the note waiting for the next message that is none.
-    const start = !this.dialect.noteAtLaunch && !this.noted && !this.command(text, literal) ? [startNote({ instructions: this.options.instructions, knowledgeBase: this.options.knowledgeBase, todos: Boolean(this.options.mcp) && this.options.todos !== false }), this.dialect.startNote?.(this.options)].filter(Boolean).join('\n\n') : null
+    const start = !this.dialect.noteAtLaunch && !this.noted && !this.command(text, literal) ? [startNote({ instructions: this.options.instructions, knowledgeBase: this.options.knowledgeBase, todos: Boolean(this.options.mcp) && this.options.todos !== false, generativeUi: Boolean(this.options.mcp) }), this.dialect.startNote?.(this.options)].filter(Boolean).join('\n\n') : null
     const note = `${start ? `${start}\n\n` : ''}${this.planNote(text, literal)}`
     const wire = rpc(this.id(`prompt-${this.turns + 1}`), 'session/prompt', {
       ...base,

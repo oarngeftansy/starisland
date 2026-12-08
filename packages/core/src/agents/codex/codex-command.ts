@@ -35,7 +35,7 @@ function codexServer(server: AgentMcpServer): string {
 export function codexCommand(launch: AgentLaunch): AgentCommand {
   if (launch.lockdown) return lockedCodexCommand(launch, launch.lockdown)
   const { mcp, userMcp = [], knowledgeBase, instructions, todos = true, provider, preferred, account } = launch
-  const note = startNote({ knowledgeBase, instructions, todos: Boolean(mcp) && todos })
+  const note = startNote({ knowledgeBase, instructions, todos: Boolean(mcp) && todos, generativeUi: Boolean(mcp) })
   const onProvider = provider ? codexProviderLaunch(provider, preferred?.model) : null
   // A provider is reached with a key, not an account: it takes the place of one.
   const env = onProvider ? onProvider.env : account?.env

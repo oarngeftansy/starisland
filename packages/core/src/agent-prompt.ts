@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { isMemoryNoteParagraph } from './agent-memory-note'
+import { GENERATIVE_UI_NOTE } from './generative-ui-guide'
 import { PLAN_NOTE } from './plan-replies'
 import {
   AGENT_CALL_TOOLS,
@@ -223,8 +224,13 @@ export const SCHEDULED_GO_TEXT = '按上面定下的计划开始实现。'
 // ahead of its first message: where the user's notes are, and, where Starisland's tools are at hand,
 // when to note down what is left for the user. The tools' own descriptions say how; an agent that
 // defers them (Claude Code) reads those only once it goes looking, so this is what makes it look.
-export function startNote({ knowledgeBase, todos, instructions }: { knowledgeBase?: KnowledgeBase | undefined; todos: boolean; instructions?: string | undefined }): string | null {
-  const notes = [...(instructions ? [instructions] : []), ...(knowledgeBase ? [knowledgeBaseNote(knowledgeBase)] : []), ...(todos ? [USER_TODO_NOTE] : [])]
+export function startNote({ knowledgeBase, todos, instructions, generativeUi = false }: { knowledgeBase?: KnowledgeBase | undefined; todos: boolean; instructions?: string | undefined; generativeUi?: boolean | undefined }): string | null {
+  const notes = [
+    ...(instructions ? [instructions] : []),
+    ...(knowledgeBase ? [knowledgeBaseNote(knowledgeBase)] : []),
+    ...(todos ? [USER_TODO_NOTE] : []),
+    ...(generativeUi ? [GENERATIVE_UI_NOTE] : [])
+  ]
   return notes.length ? notes.join('\n\n') : null
 }
 
@@ -247,7 +253,7 @@ export function teamCallsNote(tool: (name: string) => string): string {
 // whole paragraphs that are one of these notes come off, and only from the start: what the user wrote is never touched, even when it
 // quotes one of them.
 export function withoutStartNote(text: string): string {
-  const isNote = (paragraph: string) => isCallsNote(paragraph) || paragraph === USER_TODO_NOTE || paragraph === PLAN_NOTE || isMemoryNoteParagraph(paragraph) || KNOWLEDGE_BASE_NOTE.test(paragraph) || ROLE_NOTE.test(paragraph)
+  const isNote = (paragraph: string) => isCallsNote(paragraph) || paragraph === USER_TODO_NOTE || paragraph === GENERATIVE_UI_NOTE || paragraph === PLAN_NOTE || isMemoryNoteParagraph(paragraph) || KNOWLEDGE_BASE_NOTE.test(paragraph) || ROLE_NOTE.test(paragraph)
   let rest = text
   for (;;) {
     const end = rest.indexOf('\n\n')

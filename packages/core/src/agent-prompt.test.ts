@@ -88,7 +88,8 @@ describe('withoutStartNote: what a message carried ahead of the user’s words, 
   const role = '你是用户配置的智能体「审阅员」。\n只读审阅代码。\n\n先看测试。'
 
   it('takes off every kind of note Antumi sends ahead of a first message, in the order it sends them, leaving the user’s words', () => {
-    const note = startNote({ instructions: [role, agentCallsNote(own, MEMORY_NOTE_TOOL), TEAM_CALLS_NOTE, memory].join('\n\n'), knowledgeBase: base, todos: true })!
+    const note = startNote({ instructions: [role, agentCallsNote(own, MEMORY_NOTE_TOOL), TEAM_CALLS_NOTE, memory].join('\n\n'), knowledgeBase: base, todos: true, generativeUi: true })!
+    expect(note).toContain('Generative UI 永久规范')
     expect(withoutStartNote(`${note}\n\n你好`)).toBe('你好')
     expect(withoutStartNote(`${note}\n\n${PLAN_NOTE}\n\n先看看代码`)).toBe('先看看代码')
     expect(withoutStartNote(`${agentCallsNote(own, null)}\n\n看一下\n\n第二段`)).toBe('看一下\n\n第二段')

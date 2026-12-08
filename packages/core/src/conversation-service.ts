@@ -504,6 +504,39 @@ export class ConversationService {
     return Boolean(sessionId && this.readied.has(sessionId))
   }
 
+  // Finds the least-recently-used idle conversation whose process can be safely parked to free a slot.
+  private evictableIdle(agent: AgentKind | null, excludeId?: string | null): Conversation | null {
+    const candidates = this.store.list().filter((conversation) => {
+      if (!conversation.sessionId) return false
+      if (excludeId && conversation.id === excludeId) return false
+      if (agent && conversation.agent !== agent) return false
+      if (this.launching.has(conversation.id) || this.retiring.has(conversation.id)) return false
+      if (this.awaitingMessage(conversation.id)) return false
+      return this.agentIdle(conversation.id)
+    })
+    candidates.sort((a, b) => a.updatedAt - b.updatedAt)
+    return candidates[0] ?? null
+  }
+
+  // Ensures a slot is available for `agent`, parking the oldest idle session(s) first if needed.
+  // Parked sessions keep full chat history and resume seamlessly on their next message.
+  async ensureCapacity(agent: AgentKind, conversationId?: string | null): Promise<boolean> {
+    if (this.capacityAvailable(agent, conversationId)) return true
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (this.capacityAvailable(agent, conversationId)) return true
+      const active = this.store.list().filter((conversation) => conversation.sessionId !== null && conversation.id !== conversationId)
+      const sameAgentFull = active.filter((conversation) => conversation.agent === agent).length >= (this.agentConcurrency[agent] ?? DEFAULT_AGENT_CONCURRENCY)
+      const victim = (sameAgentFull ? this.evictableIdle(agent, conversationId) : null) ?? this.evictableIdle(null, conversationId)
+      if (!victim) return false
+      try {
+        await this.stop(victim.id)
+      } catch {
+        return false
+      }
+    }
+    return this.capacityAvailable(agent, conversationId)
+  }
+
   // Count sessions, not turns: an agent awaiting approval still owns a process and a slot. A
   // launch in progress reserves its slot until it either attaches a session or fails.
   capacityAvailable(agent: AgentKind, conversationId?: string | null): boolean {
@@ -758,7 +791,7 @@ export class ConversationService {
       const permissionMode = start.permissionMode ?? 'bypass'
       if (!helperAllowsMode(permissionMode)) throw new Rejection('chat-option-invalid', '小助手不能只做规划')
       if (this.store.helper(parent.id)) throw new Rejection('invalid-params', '这个会话已有小助手')
-      if (!start.deferStart && !this.capacityAvailable(agent)) throw new Rejection('agent-capacity')
+      if (!start.deferStart && !(await this.ensureCapacity(agent))) throw new Rejection('agent-capacity')
       // On what its parent runs on now: the provider, unless the parent's agent runs on its own account.
       const parentStage = this.store.stages(parent.id).at(-1)
       const modelProvider = parentStage ? parentStage.route?.providerId ?? null : parent.modelProvider ?? null
@@ -781,7 +814,7 @@ export class ConversationService {
     const { permissionMode, model, effort, worktree = false, branch } = start
     const worktreesRoot = worktree ? this.worktreesRoot : null
     if (worktree && (!worktreesRoot || projectPaths.length === 0)) throw new Rejection('missing-repo', 'a worktree needs a project to lay out')
-    if (!start.deferStart && !this.capacityAvailable(agent)) throw new Rejection('agent-capacity')
+    if (!start.deferStart && !(await this.ensureCapacity(agent))) throw new Rejection('agent-capacity')
     if (start.modelProvider) this.requireProvider(start.modelProvider, agent)
     if (!start.channel && (start.readOnly || start.profile?.capability === 'readOnly' || squad?.readOnly) && !agentSupportsReadOnly(agent)) {
       throw new Rejection('agent-read-only-unsupported', `${agentDescriptor(agent).label} 不支持只读模式，请选择支持只读的外部智能体`)
@@ -1251,7 +1284,7 @@ export class ConversationService {
     if (allowBypass !== undefined) this.store.setChatOptions(id, { allowBypass })
     if (this.launching.has(id)) throw new Rejection('conversation-running')
     if (current.sessionId && !stopRunning && !this.chats.idle(id)) throw new Rejection('conversation-running')
-    if (!this.capacityAvailable(agent, id)) throw new Rejection('agent-capacity')
+    if (!(await this.ensureCapacity(agent, id))) throw new Rejection('agent-capacity')
     const images = await this.chatImages(choice.images ?? [])
     if (this.configurationChanges.has(id)) throw new Rejection('chat-busy')
     if (current.sessionId) await this.stop(id)
@@ -1325,7 +1358,7 @@ export class ConversationService {
       }
       return this.get(existing.id)
     }
-    if (!this.capacityAvailable(agent)) throw new Rejection('agent-capacity', 'Agent 运行数量已达到上限，请等待其他会话结束，或预约稍后执行')
+    if (!(await this.ensureCapacity(agent))) throw new Rejection('agent-capacity', 'Agent 运行数量已达到上限，请等待其他会话结束，或预约稍后执行')
     const { id } = await this.create(agent, projectPaths, allowBypass, { ...start, deferStart: true, investigation: issue }, null, issue.automaticId)
     this.fetchingIssues.set(id, { step: 'issue', error: null })
     this.store.setSource(id, { ...issue.source, title: issue.title })
@@ -1457,7 +1490,7 @@ export class ConversationService {
     if (source.squadRunId || source.parentConversationId) throw new Rejection('squad-managed')
     const point = this.cutPoint(source, stageId, itemId)
     const { stages, index, cutStage, kept, before, fork, agent } = point
-    if (!this.capacityAvailable(agent)) throw new Rejection('agent-capacity')
+    if (!(await this.ensureCapacity(agent))) throw new Rejection('agent-capacity')
     const messages = this.forkMessages(source, point)
     // A fork of a Claude session must run in the folder the session ran in: the same projects, or
     // the source's own managed workspace, shared from now on (remove() leaves a workspace in place).
@@ -1721,7 +1754,7 @@ export class ConversationService {
     if (this.launching.has(id) || this.retiring.has(id)) throw new Rejection('conversation-running')
     // Its agent waits for the issue, which only beginInvestigation hands over.
     if (!launch.brief && this.preparingOf(this.store.get(id)!)) throw new Rejection('conversation-preparing', 'the issue is still being fetched')
-    if (!this.capacityAvailable(agent)) throw new Rejection('agent-capacity', 'Agent 运行数量已达到上限，请等待其他会话结束，或预约稍后执行')
+    if (!(await this.ensureCapacity(agent, id))) throw new Rejection('agent-capacity', 'Agent 运行数量已达到上限，请等待其他会话结束，或预约稍后执行')
     let finish = () => {}
     const finished = new Promise<void>((resolve) => { finish = resolve })
     this.launching.set(id, { agent, opening: null, finished })
