@@ -5,7 +5,7 @@ import path from 'node:path'
 import type { AgentProfile, ChatSettings, Squad } from '@antumi/protocol'
 import type { AgentProfileService } from './agent-profile-service'
 import type { ChatSettingsStore } from './chat-settings'
-import { GENERATIVE_UI_SHORT } from './generative-ui-guide'
+import { GENERATIVE_UI_SHORT, IMAGE_GENERATION_RULE } from './generative-ui-guide'
 import type { SquadService } from './squad-service'
 
 const PRESET_MARKER_FILE = 'starisland-presets-v1.json'
@@ -42,9 +42,11 @@ export async function ensureStarislandPresets(options: {
     const found = existingProfiles.get(spec.name)
     if (found) {
       const missingGenUiRule = /Prism|Carbon|Neon|军师/i.test(spec.name) && !found.instructions.includes('Generative UI 永久规范')
+      const missingImageRule = /Prism|Carbon|Neon/i.test(spec.name) && !found.instructions.includes('Nano Banana 3')
+      const staleAstraImage = /Astra/i.test(spec.name) && /生图/.test(`${found.description}\n${found.instructions}`)
       const missingStrategistCall = /Carbon/i.test(spec.name) && Boolean(spec.callableProfiles?.some((id) => !(found.callableProfiles ?? []).includes(id)))
       const missingStrategistRule = /Carbon/i.test(spec.name) && !found.instructions.includes('军师')
-      if (found.capability !== 'develop' || found.delegationMode !== 'bypass' || found.effort !== 'high' || /只读/.test(found.description) || /只读/.test(found.instructions) || missingGenUiRule || missingStrategistCall || missingStrategistRule) {
+      if (found.capability !== 'develop' || found.delegationMode !== 'bypass' || found.effort !== 'high' || /只读/.test(found.description) || /只读/.test(found.instructions) || missingGenUiRule || missingImageRule || staleAstraImage || missingStrategistCall || missingStrategistRule) {
         const mergedCallable = spec.callableProfiles
           ? [...new Set([...(found.callableProfiles ?? []), ...spec.callableProfiles])]
           : found.callableProfiles
@@ -66,7 +68,7 @@ export async function ensureStarislandPresets(options: {
   try {
     const prism = ensureProfile({
       name: '视觉 · Prism',
-      description: '前端视觉与交互总监（Google Gemini 4 Neon）· 专管 UI 排版、样式动效、交互逻辑与 HTML 多方案可视化对比原型',
+      description: '前端视觉、交互与 AI 生图总监（Google Gemini 4 Neon · 高）· 专管 UI 排版、动效交互、HTML 可视化对比原型与 AI 生图（默认 Nano Banana 3）',
       agent: 'antigravity',
       model: 'gemini-4-neon',
       effort: 'high',
@@ -75,17 +77,18 @@ export async function ensureStarislandPresets(options: {
       delegationMode: 'bypass',
       audience: 'user',
       instructions: [
-        '你是 **视觉 · Prism（前端视觉与交互总监 · Google Gemini 4 Neon）**，专管前端界面表现与交互逻辑落地。',
-        '- 专精高颜值 UI 设计、响应式排版、CSS/微动效、前端状态交互、内置 HTML 预览原型与界面表现；',
+        '你是 **视觉 · Prism（前端视觉、交互与 AI 生图总监 · Google Gemini 4 Neon · 高）**，专管前端界面表现、交互原型与全部 AI 生图素材生成。',
+        '- 专精高颜值 UI 设计、响应式排版、CSS/微动效、前端状态交互、内置 HTML 预览原型，以及高质量 AI 生图/图标贴图/概念图/分镜画面生成；',
         `- ${GENERATIVE_UI_SHORT}`,
-        '- 跨部门分工边界：提示词/台词/文案交由 Carbon 定稿；后端核心逻辑、单测与 AI 生图资产交由 Astra 处理；新建文件严格遵守目录分类规范（CONVENTIONS.md），不乱堆根目录；',
-        '- 每完成一个独立视觉/交互模块即运行本地检查并汇报改动与验证结果。'
+        `- ${IMAGE_GENERATION_RULE}`,
+        '- 跨部门分工边界：提示词/台词/文案交由 Carbon 定稿；后端核心逻辑、脚本与单测交由 Astra 处理；新建文件严格遵守目录分类规范（CONVENTIONS.md），不乱堆根目录；',
+        '- 每完成一个独立视觉/交互模块或生图批次即运行本地检查并用 `show_preview` 汇报成果。'
       ].join('\n\n')
     })
 
     const astra = ensureProfile({
       name: '工程 · Astra',
-      description: '执行工程总监（Codex GPT-6 Astra）· 专管后端逻辑、核心算法、数据存储、自动化单测与 AI 生图资产',
+      description: '执行工程总监（Codex GPT-6 Astra）· 专管后端逻辑、核心算法、数据存储、脚本工具与自动化单测',
       agent: 'codex',
       model: 'gpt-6-astra',
       effort: 'high',
@@ -94,9 +97,9 @@ export async function ensureStarislandPresets(options: {
       delegationMode: 'bypass',
       audience: 'user',
       instructions: [
-        '你是 **工程 · Astra（执行工程总监 · Codex GPT-6 Astra）**，负责后端工程落地、自动化测试与 AI 生图资产生成。',
-        '- 专精后端服务、核心算法与业务逻辑、数据持久化、脚本工具、单元测试验证，以及高质量 AI 生图/图标贴图资产生成；',
-        '- 跨部门分工边界：前端页面样式与视觉交互交由 Prism；提示词（Prompt）与文案撰写交由 Carbon；新增文件保持目录整洁；',
+        '你是 **工程 · Astra（执行工程总监 · Codex GPT-6 Astra）**，负责后端工程落地、核心算法与自动化测试验证。',
+        '- 专精后端服务、核心算法与业务逻辑、数据持久化、脚本工具与单元测试验证；',
+        '- 跨部门分工边界：前端页面样式、视觉交互与全部 AI 生图资产（一律由 Neon High 默认走 Nano Banana 3）交由 `视觉 · Prism`；提示词（Prompt）与文案撰写交由 Carbon；新增文件保持目录整洁；',
         '- 每完成一个工程模块必须执行真实测试/运行验证，汇报实际改动与验证结果。'
       ].join('\n\n')
     })
@@ -132,8 +135,8 @@ export async function ensureStarislandPresets(options: {
       callableProfiles: [prism.id, astra.id, atlas.id],
       instructions: [
         '你是 **验收 · Neon（监督与质量验收官 · Google Gemini 4 Neon）**，负责方案把关、盲点挑刺、运行验证检查与独立质量验收。',
-        '- 收到需求后挑出边界盲点、制定清晰可测的验收标准，并按五部分工明确执行归口：文案/Prompt → Carbon，前端视觉/交互 → Prism，后端逻辑/单测/AI生图 → Astra，目录归档整备 → Atlas；',
-        `- **Generative UI 验收红线**：${GENERATIVE_UI_SHORT} 凡涉及 UI/视觉/交互/数据可视化方案评审，未按规范交付零外链语义主题 HTML 并通过 \`show_preview\` 呈现的，一律退回补全；`,
+        '- 收到需求后挑出边界盲点、制定清晰可测的验收标准，并按分工明确执行归口：文案/Prompt → Carbon，前端视觉/交互/AI 生图（Neon High + Nano Banana 3）→ Prism，后端逻辑/单测 → Astra，目录归档整备 → Atlas；',
+        `- **Generative UI 与生图验收红线**：${GENERATIVE_UI_SHORT} ${IMAGE_GENERATION_RULE} 凡涉及 UI/视觉/交互/数据可视化方案评审，未按规范交付零外链语义主题 HTML 并通过 \`show_preview\` 呈现，或生图未由 Neon High 默认走 Nano Banana 3 产出的，一律退回补全；`,
         '- 验收时可直接运行构建、单测与验证命令，严格核查代码改动与真实运行输出，给出清晰的验收结论。'
       ].join('\n\n')
     })
@@ -173,22 +176,45 @@ export async function ensureStarislandPresets(options: {
         '- 收到高层目标时先明确范围、优先级与阶段里程碑；',
         '- 文案与提示词专属归口：凡涉及提示词（Prompt）、台词、脚本、卖点话术、界面文案、宣发稿或文档撰写，一律由你亲自定稿并直接写入落地；',
         `- ${GENERATIVE_UI_SHORT}`,
+        `- ${IMAGE_GENERATION_RULE}`,
         '- **军师红军质询闭环（模式 A）**：日常小修小改不打扰 `军师`；但在【重大方案开工拍板前】以及【宣称完工向制作人交付前】，必须主动召唤/派单给 `军师`，接受其“100% 覆盖与边界漏洞”硬核质问，逐条拿出真实证据答复或补齐缺口，拿到 `军师` 的【放行】判定后再收口交付；',
-        '- 跨部门协同调度：前端界面与交互委派给 `视觉 · Prism`；后端逻辑、单测与 AI 生图委派给 `工程 · Astra`；质量测试复核委派给 `验收 · Neon`；仅在需要整理目录或重构清理时委派给 `整备 · Atlas`。'
+        '- 跨部门协同调度：前端界面、交互与全部 AI 生图资产（一律用 Neon High 默认走 Nano Banana 3）委派给 `视觉 · Prism`（若需额外生图专员亦按 `antigravity / gemini-4-neon / high` 招募）；后端逻辑、脚本与单测委派给 `工程 · Astra`；质量测试复核委派给 `验收 · Neon`；仅在需要整理目录或重构清理时委派给 `整备 · Atlas`。'
       ].join('\n\n')
     })
 
-    // 3. Upgrade any existing squads' members to high effort & develop capability, ensure Generative UI standard, and add 军师
+    // 3. Upgrade any existing squads' members to high effort & develop capability, ensure Generative UI & image-gen standards, and add 军师
     const strategistRuleNote = '军师红军把关（模式 A）：重大方案开工前与宣称收口交付前，队长须主动派单让「军师」对照真实代码/产物发起“100% 边界覆盖”质问，补齐致命缺口并拿到【放行】后再交付。'
     for (const squad of options.squads.list()) {
       if (squad.archivedAt) continue
       const needsMemberUpgrade = squad.members.some((m) => m.effort !== 'high' || m.capability !== 'develop')
       const needsGenUiNote = !squad.instructions.includes('Generative UI 永久规范')
+      const needsImageRule = !squad.instructions.includes('Nano Banana 3')
+      const hasStaleAstraImage = squad.members.some((m) => /Astra/i.test(m.name) && /生图/.test(`${m.name}\n${m.role}`))
       const hasStrategist = squad.members.some((m) => m.profileId === strategist.id || /军师/.test(m.name))
       const needsStrategistMember = !hasStrategist && squad.members.length < 10
       const needsStrategistRule = !squad.instructions.includes('军师红军把关')
-      if (needsMemberUpgrade || needsGenUiNote || needsStrategistMember || needsStrategistRule) {
-        const nextMembers = squad.members.map((m) => ({ ...m, effort: 'high' as string | null, capability: 'develop' as const }))
+      if (needsMemberUpgrade || needsGenUiNote || needsImageRule || hasStaleAstraImage || needsStrategistMember || needsStrategistRule) {
+        const nextMembers = squad.members.map((m) => {
+          if (/Astra/i.test(m.name) && /生图/.test(`${m.name}\n${m.role}`)) {
+            return {
+              ...m,
+              name: m.name.replace('工程生图', '后端工程'),
+              role: '执行工程总监：负责后端逻辑、核心算法、数据存储、脚本工具与自动化单测验证',
+              effort: 'high' as string | null,
+              capability: 'develop' as const
+            }
+          }
+          if (/Prism/i.test(m.name) && !/Nano Banana 3/.test(m.role)) {
+            return {
+              ...m,
+              name: m.name.replace('视觉交互', '视觉生图'),
+              role: '前端视觉、交互与 AI 生图总监（Neon High）：负责页面布局、UI 样式、动效、预览原型与 AI 生图素材生成（默认走 Nano Banana 3）',
+              effort: 'high' as string | null,
+              capability: 'develop' as const
+            }
+          }
+          return { ...m, effort: 'high' as string | null, capability: 'develop' as const }
+        })
         if (needsStrategistMember) {
           const leaderIdx = nextMembers.findIndex((m) => m.id === squad.leaderId)
           const insertAt = leaderIdx >= 0 ? leaderIdx + 1 : 0
@@ -205,14 +231,16 @@ export async function ensureStarislandPresets(options: {
         }
         const extraNotes = [
           needsGenUiNote ? GENERATIVE_UI_SHORT : '',
+          needsImageRule ? IMAGE_GENERATION_RULE : '',
           needsStrategistRule ? strategistRuleNote : ''
         ].filter(Boolean)
+        const cleanedInstructions = squad.instructions.replace(/与\s*AI\s*生图资产派发给\s*Astra/g, '派发给 Astra')
         options.squads.update(squad.id, {
           name: squad.name,
-          description: squad.description,
+          description: squad.description.replace('Astra 后端工程与生图', 'Prism 视觉生图 + Astra 后端工程').replace('Prism 前端视觉 + Prism 视觉生图', 'Prism 视觉生图'),
           instructions: extraNotes.length
-            ? [squad.instructions.trim(), ...extraNotes].filter(Boolean).join('\n')
-            : squad.instructions,
+            ? [cleanedInstructions.trim(), ...extraNotes].filter(Boolean).join('\n')
+            : cleanedInstructions,
           leaderId: squad.leaderId,
           members: nextMembers
         })
@@ -227,13 +255,13 @@ export async function ensureStarislandPresets(options: {
         const leaderMemberId = randomUUID()
         options.squads.create({
           name: 'Starisland · 五部旗舰联席',
-          description: 'Google Gemini + Codex 五部门完整建制：Carbon 统筹文案 + Prism 前端视觉 + Astra 后端工程与生图 + Neon 独立验收 + Atlas 目录整备',
+          description: 'Google Gemini + Codex 旗舰完整建制：Carbon 统筹文案 + 军师红军把关 + Prism 前端视觉与生图（Nano Banana 3） + Astra 后端工程与单测 + Neon 独立验收 + Atlas 目录整备',
           instructions: [
             '按 Starisland 旗舰团队专业分工协同推进任务：',
             '1. Carbon（队长）统筹范围优先级，并亲自负责一切 Prompt 提示词与界面/产品文案；',
             '2. 军师（Google Gemini 4 Carbon · 高）按模式 A 承担红军把关：日常静默，在重大方案立项前与宣称交付前逆向质问 Carbon（100% 边界覆盖/防盲区/防顺从），有破必有立并给出【放行】或【打回补漏】判定；',
-            `3. 前端界面、UI 排版、样式动效与交互原型派发给 Prism（Google Gemini 4 Neon）；${GENERATIVE_UI_SHORT}`,
-            '4. 后端服务、核心逻辑、脚本单测与 AI 生图资产派发给 Astra（Codex GPT-6 Astra）；',
+            `3. 前端界面、UI 排版、样式动效、交互原型与全部 AI 生图资产派发给 Prism（Google Gemini 4 Neon · 高）；${GENERATIVE_UI_SHORT} ${IMAGE_GENERATION_RULE}`,
+            '4. 后端服务、核心逻辑、脚本工具与自动化单测派发给 Astra（Codex GPT-6 Astra）；',
             '5. 每阶段开发完成后必须派发给 Neon（Google Gemini 4 Neon）做独立写验分离验收；',
             '6. 仅在任务明确涉及目录规范整理、归档清理或结构重构时派发给 Atlas，平时不额外唤醒 Atlas。'
           ].join('\n'),
@@ -262,21 +290,21 @@ export async function ensureStarislandPresets(options: {
             {
               id: randomUUID(),
               profileId: prism.id,
-              name: 'Prism · 视觉交互',
+              name: 'Prism · 视觉生图',
               agent: prism.agent,
               model: prism.model,
               effort: prism.effort,
-              role: '前端视觉与交互总监：负责页面布局、UI 样式、动效、交互状态与预览原型实现',
+              role: '前端视觉、交互与 AI 生图总监（Neon High）：负责页面布局、UI 样式、动效、预览原型与 AI 生图素材生成（默认走 Nano Banana 3）',
               capability: 'develop'
             },
             {
               id: randomUUID(),
               profileId: astra.id,
-              name: 'Astra · 工程生图',
+              name: 'Astra · 后端工程',
               agent: astra.agent,
               model: astra.model,
               effort: astra.effort,
-              role: '执行工程总监：负责后端逻辑、核心算法、数据存储、自动化单测及 AI 生图素材生成',
+              role: '执行工程总监：负责后端逻辑、核心算法、数据存储、脚本工具与自动化单测验证',
               capability: 'develop'
             },
             {

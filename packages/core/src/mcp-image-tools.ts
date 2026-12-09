@@ -61,7 +61,7 @@ export function imageToolsOverCore(
       name: IMAGE_TOOL,
       title: '用 WorkBuddy 画图',
       description:
-        '用当前对话所在的 WorkBuddy 账号画图。不带参数先列出这个账号能用的图片模型；再用 model 和 prompt 画。' +
+        '用当前对话所在的 WorkBuddy 账号画图。不带参数先列出这个账号能用的图片模型；再用 model 和 prompt 画。默认优先选用 Nano Banana 3 对应模型。' +
         '每张图都要花这个账号的积分，所以只在用户要图时才画，不要为了试一试画。',
       inputSchema: {
         type: 'object',

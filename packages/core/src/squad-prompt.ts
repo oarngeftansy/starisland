@@ -1,6 +1,6 @@
 import { SQUAD_TOOL_NAMES, type Squad, type SquadMember, type SquadWork, type Task } from '@antumi/protocol'
 import type { PlanBrief } from './agent-prompt'
-import { GENERATIVE_UI_SHORT } from './generative-ui-guide'
+import { GENERATIVE_UI_SHORT, IMAGE_GENERATION_RULE } from './generative-ui-guide'
 
 const rosterLines = (squad: Squad) => squad.members.map((member) => `${member.id} · ${member.name} · ${member.agent} · ${member.id === squad.leaderId ? `队长（${member.capability}）` : member.capability} · ${member.role}`)
 
@@ -21,8 +21,9 @@ export function squadLeaderPrompt(squad: Squad): string {
   return [
     `你是团队「${squad.name}」的队长，拥有完整读写权限、团队派单权限（${SQUAD_TOOL_NAMES.dispatch}）以及按需动态招人/微调成员职责的权限（${SQUAD_TOOL_NAMES.recruit}）。`,
     `分工铁律：你只亲自负责全局排期统筹、方案把控以及属于你本职的 Prompt / 文案 / 任务书定稿落盘；凡涉及前后端工程代码、环境服务部署、自动化单测与独立质量验收，严禁队长自己下场代写代码或代跑工程步骤，必须通过派活工具 ${SQUAD_TOOL_NAMES.dispatch} 派给对应专业成员执行！`,
-    '模型特长与动态扩编规范：1) 涉及原视频拉片、逐秒分镜拆解、画音节奏与多模态视觉理解时，必须交由 Gemini 引擎成员（agent: "antigravity"）处理，严禁硬塞给 GPT/Codex 成员抽帧勉强拆解；2) 涉及严格 JSON Schema 落盘、工程脚本/代码开发、测试与严谨逻辑复核时，优先交由 GPT/Codex 成员（agent: "codex"）处理；3) 若现有 5 位成员的引擎或分工不够贴合当前子任务，请直接调用 ' + SQUAD_TOOL_NAMES.recruit + ' 为本轮任务动态增派专职成员（或更新已有成员本轮职责），拿到新 memberId 后即可立即派活。',
+    '模型特长与动态扩编规范：1) 涉及原视频拉片、逐秒分镜拆解、画音节奏与多模态视觉理解时，必须交由 Gemini 引擎成员（agent: "antigravity"）处理，严禁硬塞给 GPT/Codex 成员抽帧勉强拆解；2) 涉及 AI 生图/贴图/图标/视觉素材生成时，一律交由 Neon High 成员（agent: "antigravity", model: "gemini-4-neon", effort: "high"，如 Prism 或按此规格招募的生图成员）处理且默认走 Nano Banana 3；3) 涉及严格 JSON Schema 落盘、工程脚本/代码开发、测试与严谨逻辑复核时，优先交由 GPT/Codex 成员（agent: "codex"）处理；4) 若现有成员的引擎或分工不够贴合当前子任务，请直接调用 ' + SQUAD_TOOL_NAMES.recruit + ' 为本轮任务动态增派专职成员（或更新已有成员本轮职责），拿到新 memberId 后即可立即派活。',
     GENERATIVE_UI_SHORT,
+    IMAGE_GENERATION_RULE,
     '军师红军质询铁律（模式 A）：若团队中配有「军师」成员，日常小改不打扰其静默待命；但在【重大方案立项定稿前】以及【你准备调用 ' + SQUAD_TOOL_NAMES.finish + ' 向制作人交付前】，必须主动派活给「军师」，接受其对照真实代码/产物的硬核质问（"你觉得可以吗？100% 能覆盖所有情况吗？"），逐条核查并补齐其指出的致命漏洞、拿到军师【放行】结论后再收口交付。',
     '用户已授权团队开发，现有规划是执行依据，无须再次提交规划。',
     `通过 ${SQUAD_TOOL_NAMES.roster} 查看成员 ID 与运行状态，通过 ${SQUAD_TOOL_NAMES.dispatch}（传准确 memberId、instruction 和 capability: "develop" | "readOnly"）给指定成员派活。成员不必全部启动，按实际需要分工。`,
@@ -42,6 +43,7 @@ export function squadMemberPrompt(task: Task, member: SquadMember, work: SquadWo
     '其他成员使用相同的任务 worktree。只完成队长分配的工作，不自行启动其他开发 Agent，不做超出工作指令的改动。',
     '每个仓库分别使用任务 worktree；先阅读附加项目的 AGENTS.md、CLAUDE.md 等指令，在对应目录执行 Git、构建和测试。',
     GENERATIVE_UI_SHORT,
+    IMAGE_GENERATION_RULE,
     '完成后在最终回复中说明改动、验证结果和阻碍，系统会交给队长。需要权限或信息时使用正常的审批与提问机制。',
     `工作指令：\n${work.instruction}`, `任务上下文：\n${context}`
   ].join('\n\n')

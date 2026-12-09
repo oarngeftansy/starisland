@@ -1,5 +1,5 @@
 import { agentDescriptor, DEFAULT_DISCUSSION_REQUIREMENTS, memberLetter, type Discussion, type DiscussionMember, type DiscussionPost } from '@antumi/protocol'
-import { GENERATIVE_UI_SHORT } from './generative-ui-guide'
+import { GENERATIVE_UI_SHORT, IMAGE_GENERATION_RULE } from './generative-ui-guide'
 
 // What each member of a group chat is sent. A member keeps its own agent session, so after the
 // first message it is sent only what was said since it last spoke.
@@ -367,6 +367,7 @@ export function warroomPrompt(
     '## 回复与接力规则',
     '- 直接按你的角色完成任务或回应问题；涉及改动时直接落盘并完成验证。',
     `- ${GENERATIVE_UI_SHORT}`,
+    `- ${IMAGE_GENERATION_RULE}`,
     ...strategistLines,
     '- 汇报精炼直给：先说结论、改动文件和验证结果；不要套用圆桌模板，不要写「立场：维持」。',
     relayNote
