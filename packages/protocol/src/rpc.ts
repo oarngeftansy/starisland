@@ -818,6 +818,7 @@ export const rpcMethods = {
   'conversations.unwatchChat': { params: ConversationRef, result: Ok },
   'conversations.chatItems': { params: ConversationRef.extend({ before: z.string().uuid(), limit: ChatPageLimit.optional() }), result: ChatPage },
   'conversations.stop': { params: ConversationRef, result: Conversation },
+  'conversations.compact': { params: ConversationRef, result: z.object({ compacted: z.boolean(), previousUsed: z.number().nullable() }) },
   // Lets every chat agent with nothing to do go now rather than after its idle wait, as before an
   // app update; the next message starts each again on the same session.
   'conversations.releaseIdle': { params: z.object({}), result: z.object({ released: z.number().int() }) },
@@ -1178,6 +1179,7 @@ export const rpcMethods = {
   'discussions.addMember': { params: DiscussionRef.extend({ member: DiscussionMemberFields }), result: Discussion },
   'discussions.removeMember': { params: DiscussionRef.extend({ memberId: z.string().uuid() }), result: Discussion },
   'discussions.interruptMember': { params: DiscussionRef.extend({ memberId: z.string().uuid() }), result: Discussion },
+  'discussions.compactMember': { params: DiscussionRef.extend({ memberId: z.string().uuid().optional() }), result: Discussion },
   'discussions.setAutoRelay': { params: DiscussionRef.extend({ autoRelay: z.boolean() }), result: Discussion },
   'discussions.setMemberModel': {
     params: DiscussionRef.extend({ memberId: z.string().uuid(), model: z.string().trim().min(1).max(200), effort: z.string().trim().min(1).max(200).optional() }),

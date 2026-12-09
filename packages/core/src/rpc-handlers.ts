@@ -1075,6 +1075,10 @@ export function createRpcHandlers(
     'conversations.chatItems': ({ id, before, limit }, connection) => page(id, before, limit, connection),
     // Any idle time will do: Infinity is past every agent's last activity.
     'conversations.releaseIdle': async () => ({ released: await conversations.releaseIdle(Infinity) }),
+    'conversations.compact': async ({ id }) => {
+      const res = await conversations.compactContext(id, 'manual', true)
+      return { compacted: res.compacted, previousUsed: res.previousUsed }
+    },
     'conversations.stop': async ({ id }) => {
       const stopped = await userActed(id, async () => {
         const child = conversations.get(id)
@@ -1356,6 +1360,7 @@ export function createRpcHandlers(
     'discussions.addMember': ({ id, member }) => discussions.addMember(id, member),
     'discussions.removeMember': ({ id, memberId }) => discussions.removeMember(id, memberId),
     'discussions.interruptMember': ({ id, memberId }) => discussions.interruptMember(id, memberId),
+    'discussions.compactMember': ({ id, memberId }) => discussions.compactMember(id, memberId),
     'discussions.setAutoRelay': ({ id, autoRelay }) => discussions.setAutoRelay(id, autoRelay),
     'discussions.setMemberModel': ({ id, memberId, model, effort }) => discussions.setMemberModel(id, memberId, model, effort),
     'discussions.setProjects': ({ id, projectPaths }) => discussions.setProjects(id, projectPaths),

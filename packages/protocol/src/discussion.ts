@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { AgentKind } from './agent'
 import { AttachmentId, MAX_CHAT_IMAGES } from './attachments'
-import { ChatImage } from './chat'
+import { ChatContextUse, ChatImage } from './chat'
 import { ModelProviderId } from './model-provider-id'
 import { MAX_TASK_REPOS } from './task'
 
@@ -92,6 +92,8 @@ export const DiscussionMember = DiscussionMemberFields.extend({
   status: DiscussionMemberStatus.catch('idle'),
   // Live one-line tool/action summary while working (e.g. "正在编辑 server.py"), omitted when idle.
   activity: z.string().nullable().optional(),
+  // Latest token usage of this member's underlying conversation for context-pressure visibility.
+  context: ChatContextUse.nullable().optional(),
   // Its place in the order members joined, never given again, so its letter (A, B…) stays when one
   // before it leaves. Older cores leave it out: the place in the list stands in.
   position: z.number().int().nonnegative().optional()

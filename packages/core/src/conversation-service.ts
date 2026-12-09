@@ -4,7 +4,7 @@ import { agentCliAccess } from './agent-cli-access'
 import { limitChatPage } from './chat-page-limit'
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { lstat, mkdir, realpath, rm, rmdir, stat, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, realpath, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { channelPlatform, branchSwitchMessage, withoutBranchSwitchNote, delegationWritingMessage, withoutDelegationWritingNote, chatReferencesFor, chatReferencesIn, canHaveHelper, helperAllowsMode, isHelper, agentDescriptor, agentSupportsReadOnly, modelPrice, providerEndpoint, type CostBaseline, canAddConversationProject, checkEditAdditionalProjects, checkSwitchBranch, handoffMessage, isPlanApproval, parseHandoffMessage, MAX_TASK_REPOS, type AgentKind, type ChatCatalog, type ChatImage, type ChatItem, type ChatModel, type ChatOption, type ChatSettings, type CommitPushResult, type CommitResult, type PushResult, type Conversation, type ConversationMessage, type ConversationSearchHit, type ConversationStage, type FileDiff, type FolderChanges, type ProjectBranches, type ProjectHead, type ChatDecision, type KnowledgeBase, type TaskSource, type UnattendedMode, type ChatPermissionMode, startModes, unattendedPermission, isAntumiRequest , PROCESS_OWNER_ENV, processOwner, parseProcessOwner } from '@antumi/protocol'
@@ -29,7 +29,7 @@ import type { AgentMcpServer, McpServer } from './agent-command'
 import { chatCommand } from './conversation-command'
 import { foldersInUse, launchDir, launchLeftovers, launchRoot, removeLaunch, type StageRef } from './stage-launch'
 import { searchMessage, searchSnippet } from './conversation-search'
-import { buildHandoff } from './conversation-handoff'
+import { buildCompactHandoff, buildHandoff } from './conversation-handoff'
 import { agentCallsNote, SCHEDULED_GO_TEXT, teamCallsNote, UNATTENDED_NOTE } from './agent-prompt'
 import { UNATTENDED_QUESTION_WAIT_MS, channelAnswer, unattendedAnswer } from './unattended-answer'
 import { branchHolders, createProjectBranch, projectBranches, switchProjectBranch } from './project-branches'
@@ -156,6 +156,13 @@ const SETTLE_TIMEOUT_MS = 20_000
 // often one still in use is looked at again.
 const LAUNCH_SWEEP_GRACE_MS = 30_000
 // A chat agent left this long with nothing to do is let go (see releaseIdle).
+// Auto-compact threshold: rotate to a fresh 0-token provider session before huge contexts slow replies to a crawl.
+export const AUTO_COMPACT_TOKENS = 220_000
+export const AUTO_COMPACT_RATIO = 0.5
+
+type CompactMarker = { handoffPath: string; previousUsed: number | null; reason: string; createdAt: number; rotated?: boolean }
+
+// An idle chat agent is let go once this much time has passed since its last turn.
 const CHAT_IDLE_MS = 30 * 60_000
 // Long enough for one draft's slashes; a skill installed since shows within a couple of minutes.
 const COMMAND_READ_TTL_MS = 2 * 60_000
@@ -231,6 +238,7 @@ export class ConversationService {
   // Conversations whose last start took its opening into the handoff it began from.
   private readonly openedInHandoff = new Set<string>()
   private readonly deferredOpenings = new Map<string, { text: string; imageIds: string[]; handoffPath: string | null }>()
+  private readonly pendingCompactHandoff = new Map<string, CompactMarker>()
   private readonly gitSending = new Map<string, number>()
   private gitPreparation: GitPreparation | null = null
   setGitPreparation(prepare: GitPreparation): void { this.gitPreparation = prepare }
@@ -502,6 +510,73 @@ export class ConversationService {
   awaitingMessage(id: string): boolean {
     const sessionId = this.store.get(id)?.sessionId
     return Boolean(sessionId && this.readied.has(sessionId))
+  }
+
+  private compactMarkerPath(id: string): string {
+    return path.join(this.sessionsRoot, id, 'compact-next.json')
+  }
+
+  private async readCompactMarker(id: string): Promise<CompactMarker | null> {
+    const cached = this.pendingCompactHandoff.get(id)
+    if (cached) return cached
+    try {
+      const raw = await readFile(this.compactMarkerPath(id), 'utf8')
+      const parsed = JSON.parse(raw) as CompactMarker
+      if (parsed && typeof parsed.handoffPath === 'string') {
+        this.pendingCompactHandoff.set(id, parsed)
+        return parsed
+      }
+    } catch {
+      // No marker.
+    }
+    return null
+  }
+
+  private async clearCompactMarker(id: string): Promise<void> {
+    this.pendingCompactHandoff.delete(id)
+    await rm(this.compactMarkerPath(id), { force: true }).catch(() => {})
+  }
+
+  contextNeedsCompact(id: string): { needed: boolean; used: number; window: number } {
+    const context = this.store.get(id)?.context ?? null
+    const used = context?.used ?? 0
+    const window = context?.window ?? 0
+    const overTokens = used >= AUTO_COMPACT_TOKENS
+    const overRatio = window > 0 && used / window >= AUTO_COMPACT_RATIO && used >= 80_000
+    return { needed: overTokens || overRatio, used, window }
+  }
+
+  // Rotates a conversation to a fresh 0-token provider session backed by a compact handoff summary.
+  // Safe to call both manually (button/RPC) and automatically once context crosses AUTO_COMPACT_TOKENS.
+  async compactContext(id: string, reason = 'manual', force = false): Promise<{ compacted: boolean; previousUsed: number | null; handoffPath: string | null }> {
+    const current = this.store.get(id)
+    if (!current) throw new Rejection('conversation-not-found')
+    if (this.launching.has(id) || this.retiring.has(id)) {
+      if (!force) return { compacted: false, previousUsed: current.context?.used ?? null, handoffPath: null }
+      throw new Rejection('chat-busy', '会话正在启动中，请稍后再精简')
+    }
+    if (current.sessionId && !this.agentIdle(id)) {
+      if (!force) return { compacted: false, previousUsed: current.context?.used ?? null, handoffPath: null }
+      await this.interrupt(id).catch(() => {})
+    }
+    const previousUsed = current.context?.used ?? null
+    if (current.sessionId) {
+      await this.stop(id).catch(() => {})
+    }
+    const messages = this.store.messages(id)
+    const directory = path.join(this.sessionsRoot, id, 'handoffs')
+    await mkdir(directory, { recursive: true, mode: 0o700 })
+    const handoffPath = path.join(directory, `compact-${randomUUID()}.md`)
+    const summaryText = buildCompactHandoff(current, messages, previousUsed, reason === 'manual' ? '用户手动精简上下文' : '自动上下文瘦身（超阈值）')
+    await writeFile(handoffPath, summaryText, { mode: 0o600 })
+    const marker: CompactMarker = { handoffPath, previousUsed, reason, createdAt: Date.now() }
+    this.pendingCompactHandoff.set(id, marker)
+    await mkdir(path.join(this.sessionsRoot, id), { recursive: true, mode: 0o700 })
+    await writeFile(this.compactMarkerPath(id), JSON.stringify(marker), { mode: 0o600 })
+    const latestStage = this.store.stages(id).at(-1)
+    if (latestStage) this.store.setStageContext(latestStage.id, null)
+    this.changed(this.get(id))
+    return { compacted: true, previousUsed, handoffPath }
   }
 
   // Finds the least-recently-used idle conversation whose process can be safely parked to free a slot.
@@ -1798,7 +1873,23 @@ export class ConversationService {
     const decision = this.routeFor(current, agent, launch.rerouted)
     if (decision.kind === 'unavailable') throw new Rejection('model-provider-unavailable', decision.message)
     const route = decision.kind === 'provider' ? decision.route : null
-    const previous = launch.fresh ? null : this.store.latestStage(id, agent)
+    let compactMarker = await this.readCompactMarker(id)
+    if (!compactMarker && !launch.fresh && !handoff && this.contextNeedsCompact(id).needed) {
+      const previousUsed = current.context?.used ?? null
+      const directory = path.join(this.sessionsRoot, id, 'handoffs')
+      await mkdir(directory, { recursive: true, mode: 0o700 })
+      const compactPath = path.join(directory, `compact-${randomUUID()}.md`)
+      await writeFile(compactPath, buildCompactHandoff(current, this.store.messages(id), previousUsed, '自动上下文瘦身（重启/续接检测超阈值）'), { mode: 0o600 })
+      compactMarker = { handoffPath: compactPath, previousUsed, reason: 'auto', createdAt: Date.now() }
+      this.pendingCompactHandoff.set(id, compactMarker)
+      await writeFile(this.compactMarkerPath(id), JSON.stringify(compactMarker), { mode: 0o600 })
+    }
+    const effectiveFresh = Boolean(launch.fresh || compactMarker)
+    const previous = effectiveFresh ? null : this.store.latestStage(id, agent)
+    if (compactMarker) {
+      compactMarker = { ...compactMarker, rotated: true }
+      this.pendingCompactHandoff.set(id, compactMarker)
+    }
     // A session named before launch may never have been saved, one bound to its folder is left
     // behind by a move, and one opened on another route would reach another account: in each case
     // the agent starts afresh from a handoff.
@@ -1849,7 +1940,8 @@ export class ConversationService {
     if (saved) await this.importHooks?.before(id, agent, saved)
     const provider = decision.kind === 'provider' ? providerLaunch(decision.route, decision.apiKey) : undefined
     const transfer = handoffPath === null ? null : { path: handoffPath, note, references: launch.references, images: launch.images, ref: launch.ref, deferred: launch.deferOpening }
-    const started = await this.startChat(current, stage, saved !== null, transfer, launch.readable ?? [], null, provider, account, launch.beforeStart)
+    const compactReadable = compactMarker ? [compactMarker.handoffPath] : []
+    const started = await this.startChat(current, stage, saved !== null, transfer, [...(launch.readable ?? []), ...compactReadable], null, provider, account, launch.beforeStart)
     if (transfer?.deferred && launch.opening) {
       this.deferredOpenings.set(id, { text: handoffMessage(transfer.path, note), imageIds: [...launch.opening.imageIds], handoffPath: transfer.path })
     }
@@ -2740,7 +2832,25 @@ export class ConversationService {
         ?? (note || how.writing?.length ? isLiteralSlashPrompt(text, references) : undefined)
       const prefix = note && branchSwitchMessage(note, '')
       const switched = prefix && (!how.retry || !withoutDelegationWritingNote(text).startsWith(prefix)) ? prefix + text : text
-      const message = how.writing?.length ? delegationWritingMessage(how.writing, switched) : switched
+      // Auto-rotate bloated idle sessions before sending the next user turn so replies stay fast.
+      if (!how.strict && !how.retry) {
+        const currentBefore = this.store.get(id)
+        const existingMarker = await this.readCompactMarker(id)
+        const needsRotate = Boolean(existingMarker && !existingMarker.rotated) || this.contextNeedsCompact(id).needed
+        if (currentBefore && needsRotate && (!currentBefore.sessionId || this.agentIdle(id))) {
+          if (!existingMarker) {
+            await this.compactContext(id, 'auto', false).catch(() => {})
+          } else if (currentBefore.sessionId && !existingMarker.rotated) {
+            await this.stop(id).catch(() => {})
+          }
+          if (!this.store.get(id)?.sessionId) {
+            await this.continue(id)
+          }
+        }
+      }
+      const compactMarker = !how.strict && !how.retry ? await this.readCompactMarker(id) : null
+      const baseMessage = how.writing?.length ? delegationWritingMessage(how.writing, switched) : switched
+      const message = compactMarker ? handoffMessage(compactMarker.handoffPath, baseMessage) : baseMessage
       const images = await this.chatImages(imageIds)
       const placed = how.retry && message === text ? references : chatReferencesFor(text, message, references)
       // A message written to an agent being stopped would fail its turn when the process goes.
@@ -2750,6 +2860,9 @@ export class ConversationService {
       if (sessionId) this.readied.delete(sessionId)
       if (how.strict) await this.chats.steerInto(id, message, images, ref, placed, how.deliveryAttempt, literal)
       else await this.chats.send(id, message, images, how.queue, how.steer, ref, placed, how.deliveryAttempt, literal)
+      if (compactMarker) {
+        await this.clearCompactMarker(id)
+      }
       if (note) this.store.setSwitchedBranches(id, {})
     } finally { const pending = (this.gitSending.get(id) ?? 1) - 1; if (pending) this.gitSending.set(id, pending); else this.gitSending.delete(id) }
   }

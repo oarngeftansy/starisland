@@ -4,7 +4,7 @@ import { useChatTypeface } from '../chat-typeface'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { checkDiscussionAction, checkDiscussionMention, checkEditDiscussionProjects, checkNewDiscussionTopic, checkRemoveDiscussionMember, currentTopic, isWarRoom, MAX_DETAILS_LENGTH, memberLetter, researchRound, researchSteps, reviewRound, reviewSteps, stepwise, type ReviewStep, type Discussion, type DiscussionAction, type DiscussionMember, type DiscussionPost } from '@antumi/protocol'
 import { openDiscussionDraft, openDiscussionDraftWith, openOverview, perform, selectDiscussion, selectTask, setGitLocation, toggleBrowserPanel, toggleFilesPanel, toggleGitPanel, toggleTerminalPanel, useCore, useDiscussionFormatsSupported, useDiscussionMembersSupported, useDiscussionProjectsSupported, useDiscussionTopicsSupported } from '../core-store'
-import { archiveDiscussion, controlDiscussion, discussionProgress, EVERYONE, interruptDiscussionMember, loadDiscussionPosts, newDiscussionTopic, removeDiscussionMember, setDiscussionAutoRelay, setDiscussionMemberModel, setDiscussionProjects, MEMBER_STATUS_LABEL, mentionedMembers, postToDiscussion, renameDiscussion, useDiscussionPosts } from '../discussions'
+import { archiveDiscussion, compactDiscussionMember, controlDiscussion, discussionProgress, EVERYONE, interruptDiscussionMember, loadDiscussionPosts, newDiscussionTopic, removeDiscussionMember, setDiscussionAutoRelay, setDiscussionMemberModel, setDiscussionProjects, MEMBER_STATUS_LABEL, mentionedMembers, postToDiscussion, renameDiscussion, useDiscussionPosts } from '../discussions'
 import { resolveModel, useAgentCatalog } from '../agent-models'
 import { providerFor } from '../model-provider-choice'
 import { agentLabel, messageTime, reasonText } from '../labels'
@@ -694,6 +694,30 @@ export function DiscussionView({ id }: { id: string }) {
           {archived && <span className="archived-tag">{t('ConversationList.archived')}</span>}
         </div>
         <div className="toolbar">
+          {warroom && !archived && (() => {
+            const chairMember = discussion.members.find((each) => each.id === chairId) ?? discussion.members[0]
+            const used = chairMember?.context?.used ?? 0
+            const windowSize = chairMember?.context?.window ?? 0
+            const pct = windowSize > 0 ? Math.round((used / windowSize) * 100) : 0
+            const hot = used >= 180_000 || pct >= 40
+            const label = used >= 10_000 ? `瘦身 ${Math.round(used / 1000)}k` : '精简提速'
+            return (
+              <button
+                type="button"
+                className="warroom-relay-toggle"
+                data-on={hot || undefined}
+                disabled={busy}
+                data-tooltip={used > 0 ? `主理人上下文约 ${Math.round(used / 1000)}k tokens（超过 220k 会自动精简；点击立即原地切换至 0-token 高速新会话，保留近期摘要）` : '点击将主理人原地切换至全新高速会话（自动保留近期摘要，超过 220k 也会自动触发）'}
+                onClick={async () => {
+                  setBusy(true)
+                  await compactDiscussionMember(id, chairMember?.id)
+                  setBusy(false)
+                }}
+              >
+                <span>{label}</span>
+              </button>
+            )
+          })()}
           {warroom && !archived && (
             <button
               type="button"

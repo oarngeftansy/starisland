@@ -124,7 +124,7 @@ export type DiscussionEvents = {
 
 export type DiscussionDeps = {
   conversations: Pick<ConversationService,
-    'create' | 'get' | 'continue' | 'send' | 'messages' | 'chatPage' | 'replyOf' | 'interrupt' | 'respond' | 'delete' | 'stop' | 'validateStartOptions' | 'capacityAvailable' | 'setAdditionalProjects' | 'delegationReceipt' | 'supportsImageInput' | 'setOption'> & Partial<Pick<ConversationService, 'ensureCapacity'>>
+    'create' | 'get' | 'continue' | 'send' | 'messages' | 'chatPage' | 'replyOf' | 'interrupt' | 'respond' | 'delete' | 'stop' | 'validateStartOptions' | 'capacityAvailable' | 'setAdditionalProjects' | 'delegationReceipt' | 'supportsImageInput' | 'setOption'> & Partial<Pick<ConversationService, 'ensureCapacity' | 'compactContext' | 'contextNeedsCompact'>>
   attachments: AttachmentStore
   sweeper?: AttachmentSweeper
   events: DiscussionEvents
@@ -160,6 +160,7 @@ export class DiscussionService {
   // Each member's status and live tool activity as last announced.
   private readonly statuses = new Map<string, DiscussionMemberStatus>()
   private readonly activities = new Map<string, string | null>()
+  private readonly queuedWarroomFollowUps = new Map<string, Map<string, DiscussionPost>>()
 
   constructor(
     file: string,
@@ -302,17 +303,18 @@ export class DiscussionService {
         ? [discussion.members.find((each) => each.id === discussion.chairId) ?? discussion.members[0]].filter((m): m is DiscussionMember => Boolean(m))
         : named
       const pending = this.storedPosts(id).filter((post) => post.state === 'pending')
+      const busyTargets: DiscussionMember[] = []
+      const readyTargets: DiscussionMember[] = []
       if (!warroom) {
         if (named.some((member) => pending.some((post) => post.memberId === member.id))) throw new Rejection('discussion-member-busy', 'a member named is still answering')
         if (named.length > 0 && checkDiscussionMention(discussion)) throw new Rejection('discussion-busy', 'members are named once the review is not running')
+        readyTargets.push(...targets)
       } else {
-        // In war-room mode, messaging a busy member interrupts its previous turn so the user can steer immediately.
+        // In war-room mode, never violently interrupt a thinking member when the user adds a follow-up:
+        // queue the follow-up so it runs automatically right after the current turn completes (use Stop to abort).
         for (const member of targets) {
-          const active = pending.filter((post) => post.memberId === member.id)
-          if (active.length > 0) {
-            await this.deps.conversations.interrupt(member.conversationId).catch(() => {})
-            for (const old of active) this.settle(old.id, member.conversationId, 'interrupted')
-          }
+          if (pending.some((post) => post.memberId === member.id)) busyTargets.push(member)
+          else readyTargets.push(member)
         }
       }
       const attachments = await this.resolveAttachments(input)
@@ -327,9 +329,15 @@ export class DiscussionService {
         if (!warroom && named.length === 0 && stopped && discussion.format === 'review') this.scheduleReviewRound(discussion, nextRound)
         return post
       })
+      if (warroom && busyTargets.length > 0) {
+        const map = this.queuedWarroomFollowUps.get(id) ?? new Map<string, DiscussionPost>()
+        for (const member of busyTargets) map.set(member.id, said)
+        this.queuedWarroomFollowUps.set(id, map)
+        this.notice(id, 0, `⏳ ${busyTargets.map((m) => m.name).join('、')} 正在思考中，你的补充已排队，本轮说完后自动继续（如需立刻打断请点停止）`)
+      }
       this.announcePosts(id, [said])
       this.announce(id)
-      const next = targets.length > 0 ? () => this.dispatchReplies(this.get(id), said, targets)
+      const next = readyTargets.length > 0 ? () => this.dispatchReplies(this.get(id), said, readyTargets)
         : !warroom && stopped && discussion.format === 'roundtable' ? () => this.dispatchRound(id, nextRound)
         : !warroom && stopped && discussion.format === 'review' ? () => this.dispatchReview(id, nextRound, this.reviewMembers(discussion, nextRound))
         : null
@@ -884,6 +892,28 @@ export class DiscussionService {
         .run(JSON.stringify({ ...parsed, changedFiles }), this.now(), post.id)
       this.announcePosts(post.discussionId, [this.postOf(post.discussionId, post.id)])
     }
+    // Auto-compact member context once it crosses threshold so long group chats stay fast.
+    if (this.deps.conversations.contextNeedsCompact?.(member.conversationId).needed && this.deps.conversations.compactContext) {
+      const res = await this.deps.conversations.compactContext(member.conversationId, 'auto', false).catch(() => null)
+      if (res?.compacted) {
+        const k = res.previousUsed ? `（原约 ${Math.round(res.previousUsed / 1000)}k tokens）` : ''
+        this.notice(discussion.id, 0, `⚡ 已自动精简 ${member.name} 上下文${k}，下一轮将在高速新会话中无感继续`)
+        this.announce(discussion.id)
+      }
+    }
+    // If the user posted a queued follow-up while this member was thinking, dispatch it right away.
+    const queuedMap = this.queuedWarroomFollowUps.get(discussion.id)
+    const queuedAsk = queuedMap?.get(member.id)
+    if (queuedAsk && queuedMap) {
+      queuedMap.delete(member.id)
+      if (queuedMap.size === 0) this.queuedWarroomFollowUps.delete(discussion.id)
+      const freshDiscussion = this.get(discussion.id)
+      const freshMember = freshDiscussion.members.find((each) => each.id === member.id)
+      if (freshMember) {
+        this.followUp(discussion.id, () => this.dispatchReplies(this.get(discussion.id), queuedAsk, [freshMember]))
+        return
+      }
+    }
     // Swarm autonomous @-handoff: wake mentioned idle teammates up to MAX_WARROOM_RELAYS hops.
     const sw = this.warroomState(discussion.id)
     if (!sw.autoRelay || sw.relayCount >= MAX_WARROOM_RELAYS) return
@@ -1134,13 +1164,31 @@ export class DiscussionService {
     try { return this.deps.conversations.get(id) } catch { return null }
   }
 
+  async compactMember(id: string, memberId?: string): Promise<Discussion> {
+    return this.serially(id, async () => {
+      const discussion = this.writable(id)
+      const target = memberId
+        ? discussion.members.find((each) => each.id === memberId)
+        : (discussion.members.find((each) => each.id === discussion.chairId) ?? discussion.members[0])
+      if (!target) throw new Rejection('discussion-member-not-found')
+      if (!this.deps.conversations.compactContext) return this.get(id)
+      const active = this.storedPosts(id).filter((post) => post.state === 'pending' && post.memberId === target.id)
+      for (const old of active) this.settle(old.id, target.conversationId, 'interrupted')
+      const res = await this.deps.conversations.compactContext(target.conversationId, 'manual', true)
+      const k = res.previousUsed ? `（原约 ${Math.round(res.previousUsed / 1000)}k tokens）` : ''
+      this.notice(id, 0, `⚡ 已原地精简 ${target.name} 上下文${k}并切换至高速新会话，直接继续聊即可`)
+      return this.announce(id)
+    })
+  }
+
   private describe(row: Record<string, unknown>): Discussion {
     const id = String(row.id)
     const rows = this.db.prepare(`${MEMBER_SELECT} WHERE discussion_id = ? ORDER BY position`).all(id)
     const member = ({ removedAt: _removedAt, ...fields }: Record<string, unknown>) => {
       const memberId = String(fields.id)
-      const status = this.statusOf(memberId, this.conversation(String(fields.conversationId)))
-      return { ...fields, status, activity: status === 'working' ? (this.activities.get(memberId) ?? null) : null }
+      const conv = this.conversation(String(fields.conversationId))
+      const status = this.statusOf(memberId, conv)
+      return { ...fields, status, activity: status === 'working' ? (this.activities.get(memberId) ?? null) : null, context: conv?.context ?? null }
     }
     const members = rows.filter((row) => row.removedAt === null).map(member)
     const formerMembers = rows.filter((row) => row.removedAt !== null).map((row) => ({ ...member(row), status: 'idle', activity: null }))

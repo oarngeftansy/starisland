@@ -56,6 +56,10 @@ export function interruptDiscussionMember(id: string, memberId: string): Promise
   return perform((rpc) => rpc.call('discussions.interruptMember', { id, memberId }))
 }
 
+export function compactDiscussionMember(id: string, memberId?: string): Promise<Discussion | null> {
+  return perform((rpc) => rpc.call('discussions.compactMember', { id, ...(memberId ? { memberId } : {}) }))
+}
+
 export function setDiscussionAutoRelay(id: string, autoRelay: boolean): Promise<Discussion | null> {
   return perform((rpc) => rpc.call('discussions.setAutoRelay', { id, autoRelay }))
 }
