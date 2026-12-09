@@ -157,7 +157,8 @@ const SETTLE_TIMEOUT_MS = 20_000
 const LAUNCH_SWEEP_GRACE_MS = 30_000
 // A chat agent left this long with nothing to do is let go (see releaseIdle).
 // Auto-compact threshold: rotate to a fresh 0-token provider session before huge contexts slow replies to a crawl.
-export const AUTO_COMPACT_TOKENS = 220_000
+export const AUTO_COMPACT_TOKENS = 200_000
+export const AUTO_COMPACT_GROUP_TOKENS = 150_000
 export const AUTO_COMPACT_RATIO = 0.5
 
 type CompactMarker = { handoffPath: string; previousUsed: number | null; reason: string; createdAt: number; rotated?: boolean }
@@ -538,10 +539,12 @@ export class ConversationService {
   }
 
   contextNeedsCompact(id: string): { needed: boolean; used: number; window: number } {
-    const context = this.store.get(id)?.context ?? null
+    const conv = this.store.get(id)
+    const context = conv?.context ?? null
     const used = context?.used ?? 0
     const window = context?.window ?? 0
-    const overTokens = used >= AUTO_COMPACT_TOKENS
+    const tokenLimit = conv?.discussionId ? AUTO_COMPACT_GROUP_TOKENS : AUTO_COMPACT_TOKENS
+    const overTokens = used >= tokenLimit
     const overRatio = window > 0 && used / window >= AUTO_COMPACT_RATIO && used >= 80_000
     return { needed: overTokens || overRatio, used, window }
   }

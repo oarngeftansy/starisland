@@ -311,7 +311,12 @@ function Post({ post, discussion, topic, question }: { post: DiscussionPost; dis
           </div>
         ) : (
           <div className="discussion-bubble" data-failed={post.state === 'failed' || undefined}>
-            {post.state === 'pending' ? <PendingPost member={member} /> : (
+            {post.state === 'pending' ? (
+              <>
+                {post.text && <ChatMarkdown text={post.text} />}
+                <PendingPost member={member} />
+              </>
+            ) : (
               <>
                 {post.text && <ChatMarkdown text={post.text} />}
                 {post.state === 'failed' && <FailedPost error={post.error} />}
@@ -696,26 +701,52 @@ export function DiscussionView({ id }: { id: string }) {
         <div className="toolbar">
           {warroom && !archived && (() => {
             const chairMember = discussion.members.find((each) => each.id === chairId) ?? discussion.members[0]
-            const used = chairMember?.context?.used ?? 0
-            const windowSize = chairMember?.context?.window ?? 0
+            if (!chairMember) return null
+            const curEffort = chairMember.effort ?? 'high'
+            const chairModel = chairMember.model ?? (chairMember.agent === 'antigravity' ? 'gemini-4-carbon' : chairMember.agent === 'codex' ? 'gpt-6-astra' : '')
+            const used = chairMember.context?.used ?? 0
+            const windowSize = chairMember.context?.window ?? 0
             const pct = windowSize > 0 ? Math.round((used / windowSize) * 100) : 0
-            const hot = used >= 180_000 || pct >= 40
+            const hot = used >= 120_000 || pct >= 35
             const label = used >= 10_000 ? `瘦身 ${Math.round(used / 1000)}k` : '精简提速'
+            const speeds: Array<{ value: string; label: string; tip: string }> = [
+              { value: 'low', label: '极速', tip: '主理人切至低思考档（日常改稿/沟通秒回）' },
+              { value: 'medium', label: '均衡', tip: '主理人切至中思考档（速度与质量平衡）' },
+              { value: 'high', label: '深度', tip: '主理人切至高思考档（复杂架构/深度推理）' }
+            ]
             return (
-              <button
-                type="button"
-                className="warroom-relay-toggle"
-                data-on={hot || undefined}
-                disabled={busy}
-                data-tooltip={used > 0 ? `主理人上下文约 ${Math.round(used / 1000)}k tokens（超过 220k 会自动精简；点击立即原地切换至 0-token 高速新会话，保留近期摘要）` : '点击将主理人原地切换至全新高速会话（自动保留近期摘要，超过 220k 也会自动触发）'}
-                onClick={async () => {
-                  setBusy(true)
-                  await compactDiscussionMember(id, chairMember?.id)
-                  setBusy(false)
-                }}
-              >
-                <span>{label}</span>
-              </button>
+              <>
+                {chairModel && (
+                  <div className="segmented warroom-speed-switch" role="group" aria-label="主理人思考档位">
+                    {speeds.map((s) => (
+                      <button
+                        key={s.value}
+                        type="button"
+                        aria-pressed={curEffort === s.value}
+                        disabled={busy || chairMember.status !== 'idle'}
+                        data-tooltip={s.tip}
+                        onClick={() => void setDiscussionMemberModel(id, chairMember.id, chairModel, s.value)}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  className="warroom-relay-toggle"
+                  data-on={hot || undefined}
+                  disabled={busy}
+                  data-tooltip={used > 0 ? `主理人上下文约 ${Math.round(used / 1000)}k tokens（超过 150k 自动精简；点击立即原地切换至 0-token 高速新会话，保留近期摘要）` : '点击将主理人原地切换至全新高速会话（自动保留近期摘要，超过 150k 自动触发）'}
+                  onClick={async () => {
+                    setBusy(true)
+                    await compactDiscussionMember(id, chairMember.id)
+                    setBusy(false)
+                  }}
+                >
+                  <span>{label}</span>
+                </button>
+              </>
             )
           })()}
           {warroom && !archived && (

@@ -13489,3 +13489,7 @@ button.squad-member-main { cursor: pointer; }
   flex: 1;
   padding: 20px;
 }
+
+.warroom-speed-switch { height: 26px; }
+.warroom-speed-switch button { height: 22px; padding: 0 7px; font-size: 11px; }
+.discussion-bubble .warroom-live-activity { margin-top: 8px; }

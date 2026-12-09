@@ -358,18 +358,27 @@ export function warroomPrompt(
         `- **军师关键节点把关（模式 A）**：日常小修改无需打扰「${strategistTeammate.name}」；但在【重大方案开工拍板前】以及【你宣称已完成准备向制作人交差前】，必须主动 \`@${strategistTeammate.name}\` 接受红军查漏补缺与 100% 边界覆盖质问，逐条回应并补齐致命缺口、拿到其【放行】后再向制作人收口。`
       ]
       : []
+  const rulesBlock = first
+    ? [
+      '## 回复与接力规则',
+      '- 直接按你的角色完成任务或回应问题；涉及改动时直接落盘并完成验证。',
+      `- ${GENERATIVE_UI_SHORT}`,
+      `- ${IMAGE_GENERATION_RULE}`,
+      ...strategistLines,
+      '- 汇报精炼直给：先说结论、改动文件和验证结果；不要套用圆桌模板，不要写「立场：维持」。',
+      relayNote
+    ]
+    : [
+      discussion.autoRelay !== false
+        ? '（精炼直给回复；如需队友接力请写 `@队友名` 并交代目标，已闭环交差时勿 `@` 队友。）'
+        : '（精炼直给回复；涉及改动直接落盘验证。）'
+    ]
   return [
     ...intro,
     ...(others.length > 0 ? ['## 群里最新动态（上次以来其他人的发言与结果）', '', ...since(discussion, others), ''] : []),
     triggerHeading,
     ask.text,
     '',
-    '## 回复与接力规则',
-    '- 直接按你的角色完成任务或回应问题；涉及改动时直接落盘并完成验证。',
-    `- ${GENERATIVE_UI_SHORT}`,
-    `- ${IMAGE_GENERATION_RULE}`,
-    ...strategistLines,
-    '- 汇报精炼直给：先说结论、改动文件和验证结果；不要套用圆桌模板，不要写「立场：维持」。',
-    relayNote
+    ...rulesBlock
   ].filter((line, index, lines) => line !== '' || lines[index - 1] !== '').join('\n')
 }
