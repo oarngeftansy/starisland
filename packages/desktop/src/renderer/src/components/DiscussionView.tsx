@@ -1,7 +1,7 @@
 import { useShortcutHint } from '../keyboard-shortcuts'
 import { localized, t, tr } from '../i18n'
 import { useChatTypeface } from '../chat-typeface'
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { checkDiscussionAction, checkDiscussionMention, checkEditDiscussionProjects, checkNewDiscussionTopic, checkRemoveDiscussionMember, currentTopic, isWarRoom, MAX_DETAILS_LENGTH, memberLetter, researchRound, researchSteps, reviewRound, reviewSteps, stepwise, type ReviewStep, type Discussion, type DiscussionAction, type DiscussionMember, type DiscussionPost } from '@antumi/protocol'
 import { openDiscussionDraft, openDiscussionDraftWith, openOverview, perform, selectDiscussion, selectTask, setGitLocation, toggleBrowserPanel, toggleFilesPanel, toggleGitPanel, toggleTerminalPanel, useCore, useDiscussionFormatsSupported, useDiscussionMembersSupported, useDiscussionProjectsSupported, useDiscussionTopicsSupported } from '../core-store'
 import { archiveDiscussion, compactDiscussionMember, controlDiscussion, discussionProgress, EVERYONE, interruptDiscussionMember, loadDiscussionPosts, newDiscussionTopic, removeDiscussionMember, setDiscussionAutoRelay, setDiscussionMemberModel, setDiscussionProjects, MEMBER_STATUS_LABEL, mentionedMembers, postToDiscussion, renameDiscussion, useDiscussionPosts } from '../discussions'
@@ -280,7 +280,7 @@ function PendingPost({ member }: { member: DiscussionMember | undefined }) {
 
 // One post, as a chat app lays a group out: a member's on the left, its face beside a bubble under
 // its name; the user's on the right; Starisland's own notes in the middle; the summary as a card.
-function Post({ post, discussion, topic, question }: { post: DiscussionPost; discussion: Discussion; topic: Topic; question?: DiscussionPost }) {
+const Post = memo(function Post({ post, discussion, topic, question }: { post: DiscussionPost; discussion: Discussion; topic: Topic; question?: DiscussionPost }) {
   if (post.kind === 'notice') return <p className="discussion-system">{post.text}</p>
   if (post.kind === 'user') {
     return <UserPost text={post.text} attachments={{ ...post, id: discussion.id, postId: post.id }} names={discussion.members.map((member) => member.name)} />
@@ -351,7 +351,20 @@ function Post({ post, discussion, topic, question }: { post: DiscussionPost; dis
       </div>
     </article>
   )
-}
+}, (prev, next) => {
+  // Completed/failed historical posts skip expensive Markdown re-renders during live streaming of another post.
+  if (prev.post !== next.post) {
+    if (prev.post.id !== next.post.id || prev.post.state !== next.post.state || prev.post.updatedAt !== next.post.updatedAt || prev.post.text !== next.post.text || prev.post.error !== next.post.error || prev.post.changedFiles?.length !== next.post.changedFiles?.length) {
+      return false
+    }
+  }
+  if (next.post.state === 'pending') {
+    const pm = prev.discussion.members.find((m) => m.id === prev.post.memberId)
+    const nm = next.discussion.members.find((m) => m.id === next.post.memberId)
+    if (pm?.status !== nm?.status || pm?.activity !== nm?.activity) return false
+  }
+  return prev.discussion.id === next.discussion.id && prev.discussion.chairId === next.discussion.chairId && prev.question?.id === next.question?.id
+})
 
 // From a conclusion or a report to a document: the same members draft it in a review, where core
 // runs one.

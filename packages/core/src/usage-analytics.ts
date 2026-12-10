@@ -39,7 +39,7 @@ export class UsageAnalytics {
 
   start(): void {
     void this.scan()
-    this.timer = setInterval(() => void this.scan(), 60_000)
+    this.timer = setInterval(() => void this.scan(), 5 * 60_000)
     this.timer.unref()
   }
 

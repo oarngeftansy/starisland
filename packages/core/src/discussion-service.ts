@@ -99,7 +99,8 @@ function summarizeReasoningActivity(text: string): string | null {
   return last.length > 40 ? `思考：${last.slice(0, 38)}…` : `思考：${last}`
 }
 
-const STREAM_BROADCAST_MS = 250
+const STREAM_BROADCAST_MS = 600
+const ACTIVITY_BROADCAST_MS = 1000
 
 const DISCUSSION_SELECT = `SELECT id, title, topic, format, requirements, project_paths AS projectPaths, chair_id AS chairId, max_rounds AS maxRounds,
   anonymous, state, step, round, last_round AS lastRound, topic_start AS topicStart, pinned_at AS pinnedAt, archived_at AS archivedAt, created_at AS createdAt, updated_at AS updatedAt
@@ -172,6 +173,10 @@ export class DiscussionService {
   private readonly queuedWarroomFollowUps = new Map<string, Map<string, DiscussionPost>>()
   private readonly liveDrafts = new Map<string, { postId: string; chunks: Map<string, string>; lastPushedAt: number }>()
   private readonly needsFreshPrompt = new Set<string>()
+  // O(1) hot-path caches so streaming observe() does zero SQL/Zod work per token.
+  private readonly convToMember = new Map<string, { discussionId: string; memberId: string } | null>()
+  private readonly activePending = new Map<string, DiscussionPost>()
+  private readonly lastActivityAt = new Map<string, number>()
 
   constructor(
     file: string,
@@ -601,49 +606,57 @@ export class DiscussionService {
     })
   }
 
+  private lookupMemberFast(conversationId: string): { discussionId: string; memberId: string } | null {
+    const cached = this.convToMember.get(conversationId)
+    if (cached !== undefined) return cached
+    const row = this.db.prepare('SELECT id, discussion_id AS discussionId FROM discussion_members WHERE conversation_id = ?').get(conversationId)
+    const found = row ? { discussionId: String(row.discussionId), memberId: String(row.id) } : null
+    this.convToMember.set(conversationId, found)
+    return found
+  }
+
   // A turn named after a post ended in a member's conversation: its reply becomes the post, read
   // once the turn's message is recorded.
   observe(conversationId: string, items: readonly ChatItem[]): void {
-    const member = this.memberOf(conversationId)
-    if (member) {
-      const pendingPost = this.pendingPostOf(member.id)
+    const ref = this.lookupMemberFast(conversationId)
+    if (ref) {
+      const pendingPost = this.activePending.get(ref.memberId) ?? null
       if (pendingPost) {
-        let activityChanged = false
+        const now = this.now()
+        let nextActivity: string | null = null
         const toolItem = [...items].reverse().find((item) => item.kind === 'tool')
         if (toolItem) {
-          const nextActivity = summarizeToolActivity(toolItem)
-          if (nextActivity && this.activities.get(member.id) !== nextActivity) {
-            this.activities.set(member.id, nextActivity)
-            activityChanged = true
-          }
+          nextActivity = summarizeToolActivity(toolItem)
         } else {
           const reasoningItem = [...items].reverse().find((item) => item.kind === 'reasoning' && item.text.trim())
           if (reasoningItem && reasoningItem.kind === 'reasoning') {
-            const nextActivity = summarizeReasoningActivity(reasoningItem.text)
-            if (nextActivity && this.activities.get(member.id) !== nextActivity) {
-              this.activities.set(member.id, nextActivity)
-              activityChanged = true
-            }
+            nextActivity = summarizeReasoningActivity(reasoningItem.text)
           }
         }
-        if (activityChanged) this.announce(member.discussionId)
+        if (nextActivity && this.activities.get(ref.memberId) !== nextActivity) {
+          this.activities.set(ref.memberId, nextActivity)
+          const lastAt = this.lastActivityAt.get(ref.memberId) ?? 0
+          if (now - lastAt >= ACTIVITY_BROADCAST_MS) {
+            this.lastActivityAt.set(ref.memberId, now)
+            this.announce(ref.discussionId)
+          }
+        }
 
         // Stream assistant markdown draft live into the pending group bubble (throttled, in-memory only).
         const assistantItems = items.filter((item): item is Extract<ChatItem, { kind: 'assistant' }> => item.kind === 'assistant' && Boolean(item.text))
         if (assistantItems.length > 0) {
-          let draft = this.liveDrafts.get(member.id)
+          let draft = this.liveDrafts.get(ref.memberId)
           if (!draft || draft.postId !== pendingPost.id) {
             draft = { postId: pendingPost.id, chunks: new Map(), lastPushedAt: 0 }
-            this.liveDrafts.set(member.id, draft)
+            this.liveDrafts.set(ref.memberId, draft)
           }
           for (const item of assistantItems) draft.chunks.set(item.id, item.text)
-          const now = this.now()
           const finishedChunk = assistantItems.some((item) => !item.streaming)
           if (finishedChunk || now - draft.lastPushedAt >= STREAM_BROADCAST_MS) {
             draft.lastPushedAt = now
             const liveText = [...draft.chunks.values()].filter(Boolean).join('\n\n')
             if (liveText) {
-              this.announcePosts(member.discussionId, [{ ...publicPost(pendingPost), text: liveText, updatedAt: now }])
+              this.announcePosts(ref.discussionId, [{ ...pendingPost, text: liveText, updatedAt: now }])
             }
           }
         }
@@ -923,9 +936,21 @@ export class DiscussionService {
       return
     }
     this.activities.delete(member.id)
+    this.lastActivityAt.delete(member.id)
     this.liveDrafts.delete(member.id)
+    this.activePending.delete(member.id)
     this.settle(post.id, member.conversationId, state === 'completed' ? null : error ?? state)
     const discussion = this.get(post.discussionId)
+    // Auto-compact member context even if a long turn was interrupted/failed so bloated sessions never linger.
+    if (isWarRoom(discussion.format) && this.deps.conversations.contextNeedsCompact?.(member.conversationId).needed && this.deps.conversations.compactContext) {
+      const res = await this.deps.conversations.compactContext(member.conversationId, 'auto', true).catch(() => null)
+      if (res?.compacted) {
+        this.needsFreshPrompt.add(member.id)
+        const k = res.previousUsed ? `（原约 ${Math.round(res.previousUsed / 1000)}k tokens）` : ''
+        this.notice(discussion.id, 0, `⚡ 已自动精简 ${member.name} 上下文${k}，下一轮将在高速新会话中无感继续`)
+        this.announce(discussion.id)
+      }
+    }
     if (!isWarRoom(discussion.format) || state !== 'completed') return
     const settled = this.findPost(post.id)
     if (!settled || settled.state !== 'done') return
@@ -937,16 +962,6 @@ export class DiscussionService {
       this.db.prepare('UPDATE discussion_posts SET attachments = ?, updated_at = ? WHERE id = ?')
         .run(JSON.stringify({ ...parsed, changedFiles }), this.now(), post.id)
       this.announcePosts(post.discussionId, [this.postOf(post.discussionId, post.id)])
-    }
-    // Auto-compact member context once it crosses threshold so long group chats stay fast.
-    if (this.deps.conversations.contextNeedsCompact?.(member.conversationId).needed && this.deps.conversations.compactContext) {
-      const res = await this.deps.conversations.compactContext(member.conversationId, 'auto', false).catch(() => null)
-      if (res?.compacted) {
-        this.needsFreshPrompt.add(member.id)
-        const k = res.previousUsed ? `（原约 ${Math.round(res.previousUsed / 1000)}k tokens）` : ''
-        this.notice(discussion.id, 0, `⚡ 已自动精简 ${member.name} 上下文${k}，下一轮将在高速新会话中无感继续`)
-        this.announce(discussion.id)
-      }
     }
     // If the user posted a queued follow-up while this member was thinking, dispatch it right away.
     const queuedMap = this.queuedWarroomFollowUps.get(discussion.id)
@@ -1128,6 +1143,9 @@ export class DiscussionService {
         .run(text, state, reason, verdict, this.now(), postId)
     })
     this.announcePosts(post.discussionId, [this.postOf(post.discussionId, postId)])
+    if (post.memberId && this.activePending.get(post.memberId)?.id === postId) {
+      this.activePending.delete(post.memberId)
+    }
   }
 
   // The turn's final reply as recorded; failing that, what the chat shows the agent saying in it.
@@ -1151,7 +1169,11 @@ export class DiscussionService {
         post.state, post.stage ?? null, post.version ?? null, post.verdict ?? null, at, at, images || files ? JSON.stringify({ images, files }) : null,
         Number(post.initial ?? false), post.delivery ? JSON.stringify(post.delivery) : null, post.replyTo ?? null)
     this.write(id, {})
-    return this.postOf(id, postId)
+    const created = this.postOf(id, postId)
+    if (post.state === 'pending' && post.memberId) {
+      this.activePending.set(post.memberId, created)
+    }
+    return created
   }
 
   private storedPosts(id: string): StoredPost[] {

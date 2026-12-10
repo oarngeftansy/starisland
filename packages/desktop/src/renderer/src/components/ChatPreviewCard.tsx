@@ -97,7 +97,7 @@ function SinglePreview({ conversationId, item, path, title, stored }: { conversa
               ? stored ? <StoredPicture image={stored} path={path} /> : <p className="chat-preview-note muted">{t('ChatVisualization.unavailable')}</p>
               : isPreviewImage(path)
                 ? <PreviewImage key={generation} path={path} src={access.url} label={title ?? path} stored={stored} />
-                : <iframe key={generation} className="chat-preview-frame" title={title ?? path} src={access.url} sandbox="allow-scripts" referrerPolicy="no-referrer" inert={!awake} />}
+                : <iframe key={generation} className="chat-preview-frame" title={title ?? path} src={access.url} loading="lazy" sandbox="allow-scripts" referrerPolicy="no-referrer" inert={!awake} />}
     </div>
   )
 }
