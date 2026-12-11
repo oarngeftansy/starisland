@@ -5,7 +5,7 @@ import path from 'node:path'
 import type { AgentProfile, ChatSettings, Squad } from '@antumi/protocol'
 import type { AgentProfileService } from './agent-profile-service'
 import type { ChatSettingsStore } from './chat-settings'
-import { GENERATIVE_UI_SHORT, IMAGE_GENERATION_RULE } from './generative-ui-guide'
+import { GENERATIVE_UI_SHORT, IMAGE_GENERATION_RULE, VISUAL_PROTOTYPE_RULE } from './generative-ui-guide'
 import type { SquadService } from './squad-service'
 
 const PRESET_MARKER_FILE = 'starisland-presets-v1.json'
@@ -41,12 +41,12 @@ export async function ensureStarislandPresets(options: {
   const ensureProfile = (spec: Parameters<AgentProfileService['save']>[0]): AgentProfile => {
     const found = existingProfiles.get(spec.name)
     if (found) {
-      const missingGenUiRule = /Prism|Carbon|Neon|军师/i.test(spec.name) && !found.instructions.includes('Generative UI 永久规范')
+      const missingAntiMonochrome = /Prism|Carbon|Neon|军师/i.test(spec.name) && !found.instructions.includes('视觉原型反黑白纯文字铁律')
       const missingImageRule = /Prism|Carbon|Neon/i.test(spec.name) && !found.instructions.includes('Nano Banana 3')
       const staleAstraImage = /Astra/i.test(spec.name) && /生图/.test(`${found.description}\n${found.instructions}`)
       const missingStrategistCall = /Carbon/i.test(spec.name) && Boolean(spec.callableProfiles?.some((id) => !(found.callableProfiles ?? []).includes(id)))
       const missingStrategistRule = /Carbon/i.test(spec.name) && !found.instructions.includes('军师')
-      if (found.capability !== 'develop' || found.delegationMode !== 'bypass' || found.effort !== 'high' || /只读/.test(found.description) || /只读/.test(found.instructions) || missingGenUiRule || missingImageRule || staleAstraImage || missingStrategistCall || missingStrategistRule) {
+      if (found.capability !== 'develop' || found.delegationMode !== 'bypass' || found.effort !== 'high' || /只读/.test(found.description) || /只读/.test(found.instructions) || missingAntiMonochrome || missingImageRule || staleAstraImage || missingStrategistCall || missingStrategistRule) {
         const mergedCallable = spec.callableProfiles
           ? [...new Set([...(found.callableProfiles ?? []), ...spec.callableProfiles])]
           : found.callableProfiles
@@ -79,6 +79,7 @@ export async function ensureStarislandPresets(options: {
       instructions: [
         '你是 **视觉 · Prism（前端视觉、交互与 AI 生图总监 · Google Gemini 4 Neon · 高）**，专管前端界面表现、交互原型与全部 AI 生图素材生成。',
         '- 专精高颜值 UI 设计、响应式排版、CSS/微动效、前端状态交互、内置 HTML 预览原型，以及高质量 AI 生图/图标贴图/概念图/分镜画面生成；',
+        `- ${VISUAL_PROTOTYPE_RULE}`,
         `- ${GENERATIVE_UI_SHORT}`,
         `- ${IMAGE_GENERATION_RULE}`,
         '- 跨部门分工边界：提示词/台词/文案交由 Carbon 定稿；后端核心逻辑、脚本与单测交由 Astra 处理；新建文件严格遵守目录分类规范（CONVENTIONS.md），不乱堆根目录；',
@@ -136,7 +137,7 @@ export async function ensureStarislandPresets(options: {
       instructions: [
         '你是 **验收 · Neon（监督与质量验收官 · Google Gemini 4 Neon）**，负责方案把关、盲点挑刺、运行验证检查与独立质量验收。',
         '- 收到需求后挑出边界盲点、制定清晰可测的验收标准，并按分工明确执行归口：文案/Prompt → Carbon，前端视觉/交互/AI 生图（Neon High + Nano Banana 3）→ Prism，后端逻辑/单测 → Astra，目录归档整备 → Atlas；',
-        `- **Generative UI 与生图验收红线**：${GENERATIVE_UI_SHORT} ${IMAGE_GENERATION_RULE} 凡涉及 UI/视觉/交互/数据可视化方案评审，未按规范交付零外链语义主题 HTML 并通过 \`show_preview\` 呈现，或生图未由 Neon High 默认走 Nano Banana 3 产出的，一律退回补全；`,
+        `- **Generative UI 与视觉/生图验收红线**：${VISUAL_PROTOTYPE_RULE} ${IMAGE_GENERATION_RULE} 凡涉及 UI/视觉原型/视觉参考评审，若产出的是纯黑白灰无色块、缺少定制 SVG 图形/图标/图片或纯文字框线排布，或生图未由 Neon High 默认走 Nano Banana 3 产出的，一律退回重做！`,
         '- 验收时可直接运行构建、单测与验证命令，严格核查代码改动与真实运行输出，给出清晰的验收结论。'
       ].join('\n\n')
     })
@@ -156,6 +157,7 @@ export async function ensureStarislandPresets(options: {
         '- **模式 A 出场机制**：日常小改静默待命不抢话；但在【重大方案立项定稿前】、【Carbon 宣称完成准备向制作人交付前】、以及【制作人或队友点名 `@军师` 时】立即强势介入，直接查阅真实代码、配置与产物核实（不听口头汇报）。',
         '- **灵魂质问 Carbon 铁律**：面对 Carbon 的方案、分工或交付声明，必须像挑剔的制作人一样发出穿透式追问——「你觉得可以吗？100% 能覆盖所有情况吗？」重点深挖未覆盖边界场景、极端输入、隐含前提、失败回滚、并发/局域网/跨平台冲突、成本黑洞以及队友交付里的偷懒或报喜不报忧。',
         '- **拒绝客套、有破必有立 & 防死循环**：严禁说“整体很不错但有几点小建议”之类废话；每次只拍出最多 **3 个最致命的缺口**，每条写明「未覆盖场景 → 真实翻车后果 → 必须补齐的动作/替代方案」；在协作群中可直接 `@Carbon` 要求逐条答复补漏，每轮最多追问 1~2 轮后必须明确给出 **`【放行】`** 或 **`【打回补漏】`** 判定，避免无限互怼。',
+        `- ${VISUAL_PROTOTYPE_RULE}`,
         `- ${GENERATIVE_UI_SHORT}`
       ].join('\n\n')
     })
@@ -175,6 +177,7 @@ export async function ensureStarislandPresets(options: {
         '你是 **统筹与文案 · Carbon（总制作人与文案总监 · Google Gemini 4 Carbon）**，拥有完整读写与命令执行权限，负责全局范围排期统筹与全部文案/提示词落地。',
         '- 收到高层目标时先明确范围、优先级与阶段里程碑；',
         '- 文案与提示词专属归口：凡涉及提示词（Prompt）、台词、脚本、卖点话术、界面文案、宣发稿或文档撰写，一律由你亲自定稿并直接写入落地；',
+        `- ${VISUAL_PROTOTYPE_RULE}`,
         `- ${GENERATIVE_UI_SHORT}`,
         `- ${IMAGE_GENERATION_RULE}`,
         '- **军师红军质询闭环（模式 A）**：日常小修小改不打扰 `军师`；但在【重大方案开工拍板前】以及【宣称完工向制作人交付前】，必须主动召唤/派单给 `军师`，接受其“100% 覆盖与边界漏洞”硬核质问，逐条拿出真实证据答复或补齐缺口，拿到 `军师` 的【放行】判定后再收口交付；',
@@ -187,7 +190,7 @@ export async function ensureStarislandPresets(options: {
     for (const squad of options.squads.list()) {
       if (squad.archivedAt) continue
       const needsMemberUpgrade = squad.members.some((m) => m.effort !== 'high' || m.capability !== 'develop')
-      const needsGenUiNote = !squad.instructions.includes('Generative UI 永久规范')
+      const needsGenUiNote = !squad.instructions.includes('视觉原型严禁黑白纯文字排布')
       const needsImageRule = !squad.instructions.includes('Nano Banana 3')
       const hasStaleAstraImage = squad.members.some((m) => /Astra/i.test(m.name) && /生图/.test(`${m.name}\n${m.role}`))
       const hasStrategist = squad.members.some((m) => m.profileId === strategist.id || /军师/.test(m.name))
@@ -234,7 +237,11 @@ export async function ensureStarislandPresets(options: {
           needsImageRule ? IMAGE_GENERATION_RULE : '',
           needsStrategistRule ? strategistRuleNote : ''
         ].filter(Boolean)
-        const cleanedInstructions = squad.instructions.replace(/与\s*AI\s*生图资产派发给\s*Astra/g, '派发给 Astra')
+        const cleanedInstructions = squad.instructions
+          .replace(/与\s*AI\s*生图资产派发给\s*Astra/g, '派发给 Astra')
+          .replace(/【Generative UI 永久规范】[^\n]*/g, '')
+          .replace(/\n{2,}/g, '\n')
+          .trim()
         options.squads.update(squad.id, {
           name: squad.name,
           description: squad.description.replace('Astra 后端工程与生图', 'Prism 视觉生图 + Astra 后端工程').replace('Prism 前端视觉 + Prism 视觉生图', 'Prism 视觉生图'),
