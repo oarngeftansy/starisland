@@ -1,7 +1,7 @@
 {
   "name": "@antumi/desktop",
   "productName": "Starisland",
-  "version": "0.28.7",
+  "version": "0.28.8",
   "private": true,
   "description": "Starisland collaborative multi-agent studio",
   "repository": {

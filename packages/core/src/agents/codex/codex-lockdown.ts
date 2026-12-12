@@ -10,6 +10,7 @@ import { launchDir, privateDir, type CommandRunner } from '../../stage-launch'
 import type { AgentLaunch, AgentStage } from '../agent-adapter'
 import { codexDefaultHome } from './codex-account'
 import { codexProviderLaunch } from './codex-provider'
+import { resolveCodexBinary } from './codex-command'
 
 // Verified against 0.160.1 and 0.172.0, including the absence of shell, patch, image and delegation tools.
 // code_mode_host stays on: code-mode-only models reach MCP tools solely through it, and it can call
@@ -35,7 +36,7 @@ export function lockedCodexCommand(launch: AgentLaunch, lockdown: NonNullable<Ag
     ? `{command=${JSON.stringify(server.command)},args=${JSON.stringify(server.args)},enabled_tools=${JSON.stringify(server.enabled_tools)},default_tools_approval_mode="approve"${serverEnv}}`
     : null
   // No account environment here: prepare supplies a private home containing only its credentials.
-  return { command: 'codex', ...(onProvider ? { env: onProvider.env } : {}), args: [
+  return { command: resolveCodexBinary(), ...(onProvider ? { env: onProvider.env } : {}), args: [
     'app-server', '--strict-config',
     ...DISABLED_FEATURES.flatMap((name) => ['-c', `features.${name}=false`]),
     '-c', 'features.skip_host_skill_discovery=true',
@@ -58,7 +59,7 @@ const run: CommandRunner = async (command, args) => {
 
 export async function prepareCodexLockdown(stage: AgentStage, launch: AgentLaunch, version: CommandRunner = run): Promise<{ env?: Record<string, string> }> {
   if (!launch.lockdown) return {}
-  const printed = await version('codex', ['--version'])
+  const printed = await version(resolveCodexBinary(), ['--version'])
   const match = /^codex-cli (\d+)\.(\d+)\.(\d+)(?:\s|$)/.exec(printed.trim())
   const major = Number(match?.[1]), minor = Number(match?.[2]), patch = Number(match?.[3])
   if (!match || !(major > 0 || minor > 160 || (minor === 160 && patch >= 1))) {

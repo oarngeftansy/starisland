@@ -2,7 +2,7 @@ import { useShortcutHint } from '../keyboard-shortcuts'
 import { localized, t, tr } from '../i18n'
 import { useChatTypeface } from '../chat-typeface'
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { checkDiscussionAction, checkDiscussionMention, checkEditDiscussionProjects, checkNewDiscussionTopic, checkRemoveDiscussionMember, currentTopic, isWarRoom, MAX_DETAILS_LENGTH, memberLetter, researchRound, researchSteps, reviewRound, reviewSteps, stepwise, type ReviewStep, type Discussion, type DiscussionAction, type DiscussionMember, type DiscussionPost } from '@antumi/protocol'
+import { checkDiscussionAction, checkDiscussionMention, checkEditDiscussionProjects, checkNewDiscussionTopic, checkRemoveDiscussionMember, currentTopic, isWarRoom, MAX_DETAILS_LENGTH, memberLetter, researchRound, researchSteps, reviewRound, reviewSteps, stepwise, type ReviewStep, type Discussion, type DiscussionAction, type DiscussionMember, type DiscussionPost, type DiscussionPostPreview } from '@antumi/protocol'
 import { openDiscussionDraft, openDiscussionDraftWith, openOverview, perform, selectDiscussion, selectTask, setGitLocation, toggleBrowserPanel, toggleFilesPanel, toggleGitPanel, toggleTerminalPanel, useCore, useDiscussionFormatsSupported, useDiscussionMembersSupported, useDiscussionProjectsSupported, useDiscussionTopicsSupported } from '../core-store'
 import { archiveDiscussion, compactDiscussionMember, controlDiscussion, discussionProgress, EVERYONE, interruptDiscussionMember, loadDiscussionPosts, newDiscussionTopic, removeDiscussionMember, setDiscussionAutoRelay, setDiscussionMemberModel, setDiscussionProjects, MEMBER_STATUS_LABEL, mentionedMembers, postToDiscussion, renameDiscussion, useDiscussionPosts } from '../discussions'
 import { resolveModel, useAgentCatalog } from '../agent-models'
@@ -10,6 +10,8 @@ import { providerFor } from '../model-provider-choice'
 import { agentLabel, messageTime, reasonText } from '../labels'
 import { setPreference, usePreferences } from '../preferences'
 import { ChatMarkdown } from './ChatMarkdown'
+import { ChatPreviewCard } from './ChatPreviewCard'
+import { ChatPreviewSet } from './ChatPreviewSet'
 import { sendsMessage } from './ChatComposer'
 import { ChatModelPicker, modelMeta } from './ChatPicker'
 import { effortLabel } from './ChatOptionsBar'
@@ -278,6 +280,53 @@ function PendingPost({ member }: { member: DiscussionMember | undefined }) {
   return <span className="discussion-typing" role="status">{tr('DiscussionView.thinking', { value1: <i />, value2: <i />, value3: <i /> })}</span>
 }
 
+function PostPreviews({ previews }: { previews: readonly DiscussionPostPreview[] }) {
+  if (previews.length === 0) return null
+  if (previews.length === 1) {
+    const only = previews[0]!
+    return (
+      <div className="discussion-post-previews" style={{ marginTop: 8 }}>
+        <ChatPreviewCard
+          conversationId={only.conversationId}
+          item={{
+            id: `disc-preview:${only.path}`,
+            stageId: 'discussion',
+            revision: 1,
+            at: 0,
+            diffs: [],
+            kind: 'tool',
+            name: 'show_preview',
+            title: only.title ?? only.path,
+            input: JSON.stringify({ path: only.path, ...(only.title ? { title: only.title } : {}) }),
+            output: null,
+            status: 'done',
+            ...(only.images?.length ? { images: only.images } : {})
+          }}
+        />
+      </div>
+    )
+  }
+  const conversationId = previews[0]!.conversationId
+  return (
+    <div className="discussion-post-previews" style={{ marginTop: 8 }}>
+      <ChatPreviewSet
+        conversationId={conversationId}
+        name="show_preview"
+        status="done"
+        title={null}
+        layout={null}
+        files={previews.map((p) => ({
+          path: p.path,
+          title: p.title ?? null,
+          status: 'done' as const,
+          output: null,
+          stored: p.images?.[0] ?? null
+        }))}
+      />
+    </div>
+  )
+}
+
 // One post, as a chat app lays a group out: a member's on the left, its face beside a bubble under
 // its name; the user's on the right; Starisland's own notes in the middle; the summary as a card.
 const Post = memo(function Post({ post, discussion, topic, question }: { post: DiscussionPost; discussion: Discussion; topic: Topic; question?: DiscussionPost }) {
@@ -323,6 +372,7 @@ const Post = memo(function Post({ post, discussion, topic, question }: { post: D
                 {post.stage === 'review' && post.verdict && <ReviewVerdict verdict={post.verdict} />}
               </>
             )}
+            {post.previews && post.previews.length > 0 && <PostPreviews previews={post.previews} />}
             {post.changedFiles && post.changedFiles.length > 0 && (
               <div className="warroom-diff-bar">
                 <button
@@ -354,7 +404,7 @@ const Post = memo(function Post({ post, discussion, topic, question }: { post: D
 }, (prev, next) => {
   // Completed/failed historical posts skip expensive Markdown re-renders during live streaming of another post.
   if (prev.post !== next.post) {
-    if (prev.post.id !== next.post.id || prev.post.state !== next.post.state || prev.post.updatedAt !== next.post.updatedAt || prev.post.text !== next.post.text || prev.post.error !== next.post.error || prev.post.changedFiles?.length !== next.post.changedFiles?.length) {
+    if (prev.post.id !== next.post.id || prev.post.state !== next.post.state || prev.post.updatedAt !== next.post.updatedAt || prev.post.text !== next.post.text || prev.post.error !== next.post.error || prev.post.changedFiles?.length !== next.post.changedFiles?.length || prev.post.previews?.length !== next.post.previews?.length) {
       return false
     }
   }
@@ -716,7 +766,7 @@ export function DiscussionView({ id }: { id: string }) {
             const chairMember = discussion.members.find((each) => each.id === chairId) ?? discussion.members[0]
             if (!chairMember) return null
             const curEffort = chairMember.effort ?? 'high'
-            const chairModel = chairMember.model ?? (chairMember.agent === 'antigravity' ? 'gemini-4-carbon' : chairMember.agent === 'codex' ? 'gpt-6-astra' : '')
+            const chairModel = chairMember.model ?? (chairMember.agent === 'antigravity' ? 'gemini-4-carbon' : chairMember.agent === 'codex' ? 'gpt-6.3-astra' : '')
             const used = chairMember.context?.used ?? 0
             const windowSize = chairMember.context?.window ?? 0
             const pct = windowSize > 0 ? Math.round((used / windowSize) * 100) : 0

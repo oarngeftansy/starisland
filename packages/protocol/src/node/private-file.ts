@@ -26,5 +26,5 @@ export async function readJsonIfExists(file: string): Promise<unknown> {
     }
     throw error
   }
-  return JSON.parse(text)
+  return JSON.parse(text.replace(/^\uFEFF/, ''))
 }

@@ -2494,8 +2494,12 @@ export class ConversationService {
     const state = stage?.agent === agent
       ? this.chats.items(this.chatStage(conversation, stage)).findLast((item) => item.kind === 'state')
       : undefined
-    // Imported transcripts have messages but no model catalog until their first resume.
-    const models = state?.models.length ? state.models : (await this.chatCatalog(agent, this.catalogProvider(conversation, agent)))?.models ?? []
+    // Imported transcripts have no catalog, and older transcripts may carry a stale pre-upgrade model list.
+    // Fall back to the latest agent catalog whenever the historical snapshot does not list the requested model.
+    const stateModels = state?.models ?? []
+    const needsLatestCatalog = stateModels.length === 0 || (option === 'model' && !stateModels.some((each) => each.id === value))
+    const catalogModels = needsLatestCatalog ? (await this.chatCatalog(agent, this.catalogProvider(conversation, agent)))?.models ?? [] : []
+    const models = catalogModels.length > 0 ? catalogModels : stateModels
     const latest = this.get(id)
     if (latest.agent !== agent || latest.sessionId !== conversation.sessionId || this.store.stages(id).at(-1)?.id !== stage?.id) return this.setOption(id, option, value)
     const adapter = adapterOf(agent)

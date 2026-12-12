@@ -56,7 +56,7 @@ function FileBody({ file, access, conversationId, refresh, awake, onView }: { fi
   if (access.status === 'blocked') return <PreviewPermission conversationId={conversationId} path={file.path} refresh={refresh} />
   if (access.status !== 'ready') return file.stored ? <StoredPicture image={file.stored} path={file.path} /> : <p className="chat-preview-note muted">{t('ChatVisualization.unavailable')}</p>
   const src = access.url
-  if (isPreviewPage(file.path)) return <iframe className="chat-preview-frame" title={labelOf(file)} src={src} sandbox="allow-scripts" referrerPolicy="no-referrer" inert={!awake} />
+  if (isPreviewPage(file.path)) return <iframe className="chat-preview-frame" title={labelOf(file)} src={src} loading="lazy" sandbox="allow-scripts allow-forms allow-modals" referrerPolicy="no-referrer" inert={!awake} />
   if (missing) return <StoredPicture image={file.stored} path={file.path} />
   return (
     <button type="button" className="chat-preview-shot" aria-label={t('ChatPreviewCard.viewImage', { label: labelOf(file) })} onClick={onView}>

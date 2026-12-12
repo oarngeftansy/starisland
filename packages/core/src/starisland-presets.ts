@@ -46,12 +46,15 @@ export async function ensureStarislandPresets(options: {
       const staleAstraImage = /Astra/i.test(spec.name) && /生图/.test(`${found.description}\n${found.instructions}`)
       const missingStrategistCall = /Carbon/i.test(spec.name) && Boolean(spec.callableProfiles?.some((id) => !(found.callableProfiles ?? []).includes(id)))
       const missingStrategistRule = /Carbon/i.test(spec.name) && !found.instructions.includes('军师')
-      if (found.capability !== 'develop' || found.delegationMode !== 'bypass' || found.effort !== 'high' || /只读/.test(found.description) || /只读/.test(found.instructions) || missingAntiMonochrome || missingImageRule || staleAstraImage || missingStrategistCall || missingStrategistRule) {
+      const needsCodexModelUpgrade = spec.agent === 'codex' && (found.model !== spec.model || /GPT-6 Astra\b/.test(found.description) || /GPT-6 Astra\b/.test(found.instructions))
+      if (found.capability !== 'develop' || found.delegationMode !== 'bypass' || /只读/.test(found.description) || /只读/.test(found.instructions) || missingAntiMonochrome || missingImageRule || staleAstraImage || missingStrategistCall || missingStrategistRule || needsCodexModelUpgrade) {
         const mergedCallable = spec.callableProfiles
           ? [...new Set([...(found.callableProfiles ?? []), ...spec.callableProfiles])]
           : found.callableProfiles
         const upgraded = options.profiles.save({
           ...spec,
+          // Upgrade to target effort when migrating model version; otherwise respect user-adjusted effort.
+          effort: needsCodexModelUpgrade ? spec.effort : (found.effort ?? spec.effort),
           callableProfiles: mergedCallable,
           callableSquads: spec.callableSquads ?? found.callableSquads
         }, found.id)
@@ -89,16 +92,16 @@ export async function ensureStarislandPresets(options: {
 
     const astra = ensureProfile({
       name: '工程 · Astra',
-      description: '执行工程总监（Codex GPT-6 Astra）· 专管后端逻辑、核心算法、数据存储、脚本工具与自动化单测',
+      description: '执行工程总监（Codex GPT-6.3 Astra · 高）· 专管后端逻辑、核心算法、数据存储、脚本工具与自动化单测',
       agent: 'codex',
-      model: 'gpt-6-astra',
+      model: 'gpt-6.3-astra',
       effort: 'high',
       modelProvider: null,
       capability: 'develop',
       delegationMode: 'bypass',
       audience: 'user',
       instructions: [
-        '你是 **工程 · Astra（执行工程总监 · Codex GPT-6 Astra）**，负责后端工程落地、核心算法与自动化测试验证。',
+        '你是 **工程 · Astra（执行工程总监 · Codex GPT-6.3 Astra · 高）**，负责后端工程落地、核心算法与自动化测试验证。',
         '- 专精后端服务、核心算法与业务逻辑、数据持久化、脚本工具与单元测试验证；',
         '- 跨部门分工边界：前端页面样式、视觉交互与全部 AI 生图资产（一律由 Neon High 默认走 Nano Banana 3）交由 `视觉 · Prism`；提示词（Prompt）与文案撰写交由 Carbon；新增文件保持目录整洁；',
         '- 每完成一个工程模块必须执行真实测试/运行验证，汇报实际改动与验证结果。'
@@ -107,16 +110,16 @@ export async function ensureStarislandPresets(options: {
 
     const atlas = ensureProfile({
       name: '整备 · Atlas',
-      description: '工程目录与资产管家（Codex GPT-6 Astra）· 专管目录分类规范、历史文件安全归档与防屎山治理',
+      description: '工程目录与资产管家（Codex GPT-6.3 Astra · 高）· 专管目录分类规范、历史文件安全归档与防屎山治理',
       agent: 'codex',
-      model: 'gpt-6-astra',
+      model: 'gpt-6.3-astra',
       effort: 'high',
       modelProvider: null,
       capability: 'develop',
       delegationMode: 'bypass',
       audience: 'user',
       instructions: [
-        '你是 **整备 · Atlas（工程目录与资产管家 · Codex GPT-6 Astra）**，专管代码、工程与文件夹结构治理及防屎山清理。',
+        '你是 **整备 · Atlas（工程目录与资产管家 · Codex GPT-6.3 Astra · 高）**，专管代码、工程与文件夹结构治理及防屎山清理。',
         '- 负责制定与维护清晰的项目目录分类规范（CONVENTIONS.md：规定源码、界面、素材、文档、历史归档区各自目录与命名规则）；',
         '- 安全整理铁律：严禁擅自硬删重要文件！历史废弃文件优先移入 `_archive/YYYY-MM-DD/` 归档目录（随时可恢复）；移动代码或资源后必须同步更新全部引用路径并跑验证检查；',
         '- 仅在负责人主动要求代码重构、目录整理或清理历史文件时出动，平时保持按需待命。'
@@ -185,38 +188,45 @@ export async function ensureStarislandPresets(options: {
       ].join('\n\n')
     })
 
-    // 3. Upgrade any existing squads' members to high effort & develop capability, ensure Generative UI & image-gen standards, and add 军师
+    // 3. Upgrade any existing squads' members to develop capability, ensure Generative UI & image-gen standards, and add 军师
     const strategistRuleNote = '军师红军把关（模式 A）：重大方案开工前与宣称收口交付前，队长须主动派单让「军师」对照真实代码/产物发起“100% 边界覆盖”质问，补齐致命缺口并拿到【放行】后再交付。'
     for (const squad of options.squads.list()) {
       if (squad.archivedAt) continue
-      const needsMemberUpgrade = squad.members.some((m) => m.effort !== 'high' || m.capability !== 'develop')
-      const needsGenUiNote = !squad.instructions.includes('视觉原型严禁黑白纯文字排布')
+      const needsMemberUpgrade = squad.members.some((m) => m.capability !== 'develop')
+      const needsCodexUpgrade = squad.members.some((m) => m.agent === 'codex' && m.model !== 'gpt-6.3-astra')
+      const needsGenUiNote = !squad.instructions.includes('视觉原型/UI 参考严禁黑白纯文字排布')
+      const hasDuplicateGenUiNote = (squad.instructions.match(/【Generative UI 永久规范】/g)?.length ?? 0) > 1
       const needsImageRule = !squad.instructions.includes('Nano Banana 3')
       const hasStaleAstraImage = squad.members.some((m) => /Astra/i.test(m.name) && /生图/.test(`${m.name}\n${m.role}`))
       const hasStrategist = squad.members.some((m) => m.profileId === strategist.id || /军师/.test(m.name))
       const needsStrategistMember = !hasStrategist && squad.members.length < 10
       const needsStrategistRule = !squad.instructions.includes('军师红军把关')
-      if (needsMemberUpgrade || needsGenUiNote || needsImageRule || hasStaleAstraImage || needsStrategistMember || needsStrategistRule) {
+      if (needsMemberUpgrade || needsCodexUpgrade || needsGenUiNote || hasDuplicateGenUiNote || needsImageRule || hasStaleAstraImage || needsStrategistMember || needsStrategistRule) {
         const nextMembers = squad.members.map((m) => {
+          const isCodexMigration = m.agent === 'codex' && m.model !== 'gpt-6.3-astra'
+          const nextModel = isCodexMigration ? 'gpt-6.3-astra' : m.model
+          const nextEffort = isCodexMigration ? 'high' : (m.effort ?? 'high')
           if (/Astra/i.test(m.name) && /生图/.test(`${m.name}\n${m.role}`)) {
             return {
               ...m,
+              model: nextModel,
               name: m.name.replace('工程生图', '后端工程'),
               role: '执行工程总监：负责后端逻辑、核心算法、数据存储、脚本工具与自动化单测验证',
-              effort: 'high' as string | null,
+              effort: nextEffort,
               capability: 'develop' as const
             }
           }
           if (/Prism/i.test(m.name) && !/Nano Banana 3/.test(m.role)) {
             return {
               ...m,
+              model: nextModel,
               name: m.name.replace('视觉交互', '视觉生图'),
               role: '前端视觉、交互与 AI 生图总监（Neon High）：负责页面布局、UI 样式、动效、预览原型与 AI 生图素材生成（默认走 Nano Banana 3）',
-              effort: 'high' as string | null,
+              effort: nextEffort,
               capability: 'develop' as const
             }
           }
-          return { ...m, effort: 'high' as string | null, capability: 'develop' as const }
+          return { ...m, model: nextModel, effort: nextEffort, capability: 'develop' as const }
         })
         if (needsStrategistMember) {
           const leaderIdx = nextMembers.findIndex((m) => m.id === squad.leaderId)
@@ -232,22 +242,20 @@ export async function ensureStarislandPresets(options: {
             capability: 'develop'
           })
         }
-        const extraNotes = [
-          needsGenUiNote ? GENERATIVE_UI_SHORT : '',
-          needsImageRule ? IMAGE_GENERATION_RULE : '',
-          needsStrategistRule ? strategistRuleNote : ''
-        ].filter(Boolean)
         const cleanedInstructions = squad.instructions
           .replace(/与\s*AI\s*生图资产派发给\s*Astra/g, '派发给 Astra')
           .replace(/【Generative UI 永久规范】[^\n]*/g, '')
           .replace(/\n{2,}/g, '\n')
           .trim()
+        const extraNotes = [
+          GENERATIVE_UI_SHORT,
+          !cleanedInstructions.includes('Nano Banana 3') ? IMAGE_GENERATION_RULE : '',
+          !cleanedInstructions.includes('军师红军把关') ? strategistRuleNote : ''
+        ].filter(Boolean)
         options.squads.update(squad.id, {
           name: squad.name,
           description: squad.description.replace('Astra 后端工程与生图', 'Prism 视觉生图 + Astra 后端工程').replace('Prism 前端视觉 + Prism 视觉生图', 'Prism 视觉生图'),
-          instructions: extraNotes.length
-            ? [cleanedInstructions.trim(), ...extraNotes].filter(Boolean).join('\n')
-            : cleanedInstructions,
+          instructions: [cleanedInstructions, ...extraNotes].filter(Boolean).join('\n'),
           leaderId: squad.leaderId,
           members: nextMembers
         })

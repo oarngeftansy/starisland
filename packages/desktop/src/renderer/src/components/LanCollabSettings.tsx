@@ -1,12 +1,15 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   buildLanInviteLink,
   parseLanInviteLink,
   type LanCollabAccess,
   type LanDiscoveredPeer,
+  type LanProjectScope,
   type LanRecentHost
 } from '../../../shared/lan-collab'
 import { useOccludesBrowser } from '../browser-occlusion'
+import { perform, useCore } from '../core-store'
+import { canPickFolder, pickFolder } from '../desktop-bridge'
 import { getLocale } from '../i18n'
 import { agoText } from '../labels'
 import {
@@ -337,6 +340,47 @@ export function LanCollabSettings() {
   const [joinErr, setJoinErr] = useState<string | null>(null)
   const [fwBusy, setFwBusy] = useState(false)
   const [fwNote, setFwNote] = useState<{ ok: boolean; text: string } | null>(null)
+  const [recentProjects, setRecentProjects] = useState<string[]>([])
+  const conversations = useCore((s) => s.conversations)
+  const discussions = useCore((s) => s.discussions)
+  const tasks = useCore((s) => s.tasks)
+
+  useEffect(() => {
+    if (status?.selfRole !== 'host') return
+    let cancelled = false
+    void perform((rpc) => rpc.call('projects.recent', {}))
+      .then((list) => {
+        if (!cancelled && Array.isArray(list)) setRecentProjects(list)
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [status?.selfRole])
+
+  const knownProjects = useMemo(() => {
+    const byKey = new Map<string, string>()
+    const add = (raw: string | undefined | null) => {
+      const p = raw?.trim()
+      if (!p) return
+      const key = p.replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase()
+      if (!byKey.has(key)) byKey.set(key, p)
+    }
+    for (const p of status?.allowedProjects ?? []) add(p)
+    for (const p of recentProjects) add(p)
+    for (const d of Object.values(discussions)) {
+      for (const p of d.projectPaths) add(p)
+    }
+    for (const c of Object.values(conversations)) {
+      for (const p of c.projectPaths) add(p)
+    }
+    for (const t of Object.values(tasks)) {
+      for (const r of t.repos) add(typeof r === 'string' ? r : r.path)
+    }
+    return [...byKey.values()].sort((a, b) => {
+      const an = a.replaceAll('\\', '/').split('/').filter(Boolean).at(-1) ?? a
+      const bn = b.replaceAll('\\', '/').split('/').filter(Boolean).at(-1) ?? b
+      return an.localeCompare(bn)
+    })
+  }, [status?.allowedProjects, recentProjects, discussions, conversations, tasks])
 
   useEffect(() => {
     if (!inlineName && status?.savedNickname) {
@@ -400,6 +444,25 @@ export function LanCollabSettings() {
             control={() => <strong>{status.selfName || (zh ? '协作者' : 'Collaborator')}</strong>}
           />
           <SettingsRow
+            label={zh ? '可见项目范围' : 'Shared projects'}
+            description={
+              status.projectScope === 'all'
+                ? (zh ? '主机已开放全部项目' : 'Host shared all projects')
+                : status.allowedProjectNames.length > 0
+                  ? (zh ? '主机仅对你开放以下项目，其余项目已服务端隔离' : 'Only the projects below are shared by host')
+                  : (zh ? '主机暂未勾选任何可见项目，请联系主机在「局域网协作 → 可见项目范围」中勾选' : 'No projects selected by host yet')
+            }
+            control={() => (
+              <strong>
+                {status.projectScope === 'all'
+                  ? (zh ? '全部项目' : 'All projects')
+                  : status.allowedProjectNames.length > 0
+                    ? status.allowedProjectNames.join('、')
+                    : (zh ? '暂无开放项目' : 'None')}
+              </strong>
+            )}
+          />
+          <SettingsRow
             label={desktopJoinable ? (zh ? '返回我的本地工作台' : 'Return to local workspace') : (zh ? '断开协作会话' : 'Sign out')}
             description={
               desktopJoinable
@@ -454,6 +517,27 @@ export function LanCollabSettings() {
     { value: 'collaborate', label: zh ? '完全协同' : 'Collaborate' },
     { value: 'readonly', label: zh ? '仅查看' : 'Read-only' }
   ]
+  const scopeOptions: readonly { value: LanProjectScope; label: string }[] = [
+    { value: 'selected', label: zh ? '仅指定项目' : 'Selected only' },
+    { value: 'all', label: zh ? '全部项目' : 'All projects' }
+  ]
+  const normalizePathKey = (p: string) => p.replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase()
+  const allowedKeys = new Set(status.allowedProjects.map(normalizePathKey))
+  const toggleProject = (projectPath: string) => {
+    const key = normalizePathKey(projectPath)
+    const next = allowedKeys.has(key)
+      ? status.allowedProjects.filter((p) => normalizePathKey(p) !== key)
+      : [...status.allowedProjects, projectPath]
+    void applyLanCollabUpdate({ projectScope: 'selected', allowedProjects: next })
+  }
+  const addCustomProjectFolder = async () => {
+    const picked = await pickFolder(undefined, zh ? '选择要开放给局域网队友的项目文件夹' : 'Select project folder to share')
+    if (!picked) return
+    const key = normalizePathKey(picked)
+    if (!allowedKeys.has(key)) {
+      await applyLanCollabUpdate({ projectScope: 'selected', allowedProjects: [...status.allowedProjects, picked] })
+    }
+  }
 
   return (
     <>
@@ -676,6 +760,120 @@ export function LanCollabSettings() {
               )}
             />
           </>
+        )}
+      </SettingsGroup>
+
+      <SettingsGroup title={zh ? '可见项目范围（服务端隔离）' : 'Visible Projects (Server-side Isolation)'} icon={<LockIcon />}>
+        <SettingsRow
+          label={zh ? '队友可见的项目范围' : 'Project visibility'}
+          description={
+            status.projectScope === 'selected'
+              ? (zh
+                ? `已启用强隔离：队友仅能看到下方勾选的项目（当前 ${status.allowedProjects.length} 个），未勾选项目及其会话、群聊、文件预览在服务端彻底拦截。`
+                : `Isolated: teammates can only access ${status.allowedProjects.length} selected project(s).`)
+              : (zh
+                ? '当前开放本机全部项目给局域网队友，建议切回「仅指定项目」保护私密项目。'
+                : 'All local projects are visible to LAN collaborators.')
+          }
+          control={(labelId) => (
+            <Segmented
+              labelId={labelId}
+              value={status.projectScope}
+              options={scopeOptions}
+              onChange={(projectScope) => void applyLanCollabUpdate({ projectScope })}
+            />
+          )}
+        />
+
+        {status.projectScope === 'selected' && (
+          <div style={{ padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {status.allowedProjects.length === 0 && (
+              <div
+                style={{
+                  fontSize: 12.5,
+                  lineHeight: 1.5,
+                  padding: '8px 12px',
+                  borderRadius: 8,
+                  border: '1px solid var(--border)',
+                  background: 'var(--bg-subtle, rgba(127, 127, 127, 0.08))'
+                }}
+              >
+                {zh
+                  ? '🔒 当前未勾选任何项目，队友连入后将看不到你的任何项目或会话。请在下方勾选至少 1 个项目，勾选后在线队友会立即自动刷新。'
+                  : 'No projects selected yet. Teammates cannot see any project until you select at least one below.'}
+              </div>
+            )}
+
+            {knownProjects.length > 0 ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {knownProjects.map((projectPath) => {
+                  const checked = allowedKeys.has(normalizePathKey(projectPath))
+                  const name = projectPath.replaceAll('\\', '/').split('/').filter(Boolean).at(-1) ?? projectPath
+                  return (
+                    <label
+                      key={projectPath}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                        padding: '8px 10px',
+                        borderRadius: 8,
+                        border: '1px solid var(--border)',
+                        cursor: 'pointer',
+                        background: checked ? 'var(--bg-selected, rgba(16, 185, 129, 0.09))' : 'transparent'
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleProject(projectPath)}
+                        style={{ width: 15, height: 15, flexShrink: 0, cursor: 'pointer' }}
+                      />
+                      <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
+                        <strong style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</strong>
+                        <span className="muted mono" style={{ fontSize: 11.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={projectPath}>
+                          {projectPath}
+                        </span>
+                      </span>
+                      <span className="muted" style={{ fontSize: 12, flexShrink: 0 }}>
+                        {checked ? (zh ? '已开放' : 'Shared') : (zh ? '已隐藏' : 'Hidden')}
+                      </span>
+                    </label>
+                  )
+                })}
+              </div>
+            ) : (
+              <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>
+                {zh ? '暂未发现近期项目记录，可点击下方按钮手动添加项目文件夹。' : 'No recent projects found. Add a folder below.'}
+              </p>
+            )}
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+              {canPickFolder() && (
+                <button type="button" className="button" onClick={() => void addCustomProjectFolder()}>
+                  {zh ? '+ 添加本地文件夹' : '+ Add folder'}
+                </button>
+              )}
+              {knownProjects.length > 0 && status.allowedProjects.length < knownProjects.length && (
+                <button
+                  type="button"
+                  className="button ghost"
+                  onClick={() => void applyLanCollabUpdate({ projectScope: 'selected', allowedProjects: knownProjects })}
+                >
+                  {zh ? '全选列表' : 'Select all'}
+                </button>
+              )}
+              {status.allowedProjects.length > 0 && (
+                <button
+                  type="button"
+                  className="button ghost"
+                  onClick={() => void applyLanCollabUpdate({ projectScope: 'selected', allowedProjects: [] })}
+                >
+                  {zh ? '全部取消' : 'Clear all'}
+                </button>
+              )}
+            </div>
+          </div>
         )}
       </SettingsGroup>
 

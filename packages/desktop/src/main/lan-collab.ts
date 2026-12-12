@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
-import { hostname, networkInterfaces, userInfo } from 'node:os'
+import { homedir, hostname, networkInterfaces, userInfo } from 'node:os'
 import { dirname, extname, isAbsolute, join, normalize, resolve } from 'node:path'
 import { WebSocket, WebSocketServer } from 'ws'
 import { PROTOCOL_VERSION, RPC_ERROR, coreUrl, type CoreEndpoint } from '@antumi/protocol'
@@ -21,8 +21,10 @@ import {
   type LanCollabJoinResult,
   type LanDiscoveredPeer,
   type LanFirewallResult,
+  type LanProjectScope,
   type LanRecentHost
 } from '../shared/lan-collab'
+import { LAN_PROJECT_FORBIDDEN_MSG, LanProjectScopeFilter } from './lan-project-scope'
 
 type PersistedLanConfig = {
   enabled: boolean
@@ -32,6 +34,8 @@ type PersistedLanConfig = {
   tagSenderName: boolean
   preferredIp: string | null
   roomName: string
+  projectScope: LanProjectScope
+  allowedProjects: string[]
 }
 
 type PersistedSessionRecord = {
@@ -604,7 +608,9 @@ export class LanCollabHost {
     access: 'collaborate',
     tagSenderName: true,
     preferredIp: null,
-    roomName: defaultRoomName()
+    roomName: defaultRoomName(),
+    projectScope: 'selected',
+    allowedProjects: []
   }
   private server: Server | null = null
   private wss: WebSocketServer | null = null
@@ -616,6 +622,9 @@ export class LanCollabHost {
   private readonly failedAttempts = new Map<string, { count: number; resetAt: number }>()
   private readonly statusListeners = new Set<(status: LanCollabStatus) => void>()
   private readonly sessionsFile: string
+  private readonly scopeFilter: LanProjectScopeFilter
+  private scopePrimed = false
+  private scopePriming: Promise<void> | null = null
 
   constructor(
     private readonly options: {
@@ -626,6 +635,8 @@ export class LanCollabHost {
     }
   ) {
     this.sessionsFile = join(dirname(options.configFile), 'lan-sessions.json')
+    const antumiHome = process.env.ANTUMI_HOME?.trim() || join(homedir(), '.antumi')
+    this.scopeFilter = new LanProjectScopeFilter(join(antumiHome, 'sessions'))
   }
 
   onStatusChanged(listener: (status: LanCollabStatus) => void): () => void {
@@ -635,6 +646,8 @@ export class LanCollabHost {
 
   async init(): Promise<void> {
     await this.loadConfig()
+    this.scopeFilter.configure(this.config.projectScope, this.config.allowedProjects)
+    this.scopePrimed = false
     await this.loadSessions()
     if (this.config.enabled) {
       await this.startServer()
@@ -699,6 +712,7 @@ export class LanCollabHost {
       })
     }
     collaborators.sort((a, b) => b.activeConnections - a.activeConnections || b.connectedAt - a.connectedAt)
+    const isCollab = selfRole === 'collaborator'
     return {
       enabled: this.config.enabled,
       state: this.config.enabled ? this.state : 'off',
@@ -716,7 +730,10 @@ export class LanCollabHost {
       savedNickname,
       hostName: this.config.roomName,
       preferredIp: this.config.preferredIp,
-      hostFocus: this.hostFocus,
+      projectScope: this.config.projectScope,
+      allowedProjects: isCollab ? [] : this.scopeFilter.allowedProjects(),
+      allowedProjectNames: this.scopeFilter.allowedProjectNames(),
+      hostFocus: isCollab ? this.scopeFilter.filterHostFocus(this.hostFocus) : this.hostFocus,
       discoveredPeers,
       recentHosts,
       connectionState: 'connected',
@@ -731,6 +748,8 @@ export class LanCollabHost {
     const prevEnabled = this.config.enabled
     const prevPort = this.config.port
     const prevPin = this.config.pin
+    const prevScope = this.config.projectScope
+    const prevProjectsKey = this.config.allowedProjects.join('\0')
 
     if (patch.enabled !== undefined) this.config.enabled = patch.enabled
     if (patch.port !== undefined) this.config.port = patch.port
@@ -738,10 +757,27 @@ export class LanCollabHost {
     if (patch.tagSenderName !== undefined) this.config.tagSenderName = patch.tagSenderName
     if (patch.preferredIp !== undefined) this.config.preferredIp = patch.preferredIp || null
     if (patch.roomName !== undefined && patch.roomName.trim()) this.config.roomName = patch.roomName.trim().slice(0, 32)
+    if (patch.projectScope !== undefined) this.config.projectScope = patch.projectScope
+    if (patch.allowedProjects !== undefined) {
+      this.scopeFilter.configure(this.config.projectScope, patch.allowedProjects)
+      this.config.allowedProjects = this.scopeFilter.allowedProjects()
+    } else if (patch.projectScope !== undefined) {
+      this.scopeFilter.configure(this.config.projectScope, this.config.allowedProjects)
+    }
     if (patch.regeneratePin) this.config.pin = generatePin()
     else if (patch.pin !== undefined && patch.pin.trim().length >= 4) this.config.pin = patch.pin.trim()
 
     await this.saveConfig()
+
+    const scopeChanged = this.config.projectScope !== prevScope || this.config.allowedProjects.join('\0') !== prevProjectsKey
+    if (scopeChanged) {
+      this.scopePrimed = false
+      if (this.scopeFilter.isScoped()) {
+        await this.primeScopeIndex()
+      }
+      // Bounce collaborator RPC sockets so their UI immediately re-fetches only the newly allowed projects without re-entering PIN.
+      this.reconnectAllCollaboratorSockets('scope-changed')
+    }
 
     if (this.config.pin !== prevPin) {
       this.disconnectAllSessions('pin-changed')
@@ -789,7 +825,7 @@ export class LanCollabHost {
         await this.saveConfig()
         return
       }
-      const raw = JSON.parse(await readFile(this.options.configFile, 'utf8')) as Partial<PersistedLanConfig>
+      const raw = JSON.parse((await readFile(this.options.configFile, 'utf8')).replace(/^\uFEFF/, '')) as Partial<PersistedLanConfig>
       if (typeof raw.enabled === 'boolean') this.config.enabled = raw.enabled
       if (typeof raw.port === 'number' && raw.port >= 1024 && raw.port <= 65535) this.config.port = raw.port
       if (typeof raw.pin === 'string' && raw.pin.length >= 4) this.config.pin = raw.pin
@@ -797,6 +833,10 @@ export class LanCollabHost {
       if (typeof raw.tagSenderName === 'boolean') this.config.tagSenderName = raw.tagSenderName
       if (typeof raw.preferredIp === 'string' || raw.preferredIp === null) this.config.preferredIp = raw.preferredIp
       if (typeof raw.roomName === 'string' && raw.roomName.trim()) this.config.roomName = raw.roomName.trim().slice(0, 32)
+      if (raw.projectScope === 'selected' || raw.projectScope === 'all') this.config.projectScope = raw.projectScope
+      if (Array.isArray(raw.allowedProjects)) {
+        this.config.allowedProjects = raw.allowedProjects.filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
+      }
     } catch {
       // Keep safe defaults on corrupt file.
     }
@@ -855,6 +895,75 @@ export class LanCollabHost {
       }
     }
     this.sessions.clear()
+  }
+
+  private reconnectAllCollaboratorSockets(reason: string): void {
+    for (const sess of this.sessions.values()) {
+      for (const ws of sess.sockets) {
+        try {
+          ws.close(4002, reason)
+        } catch {}
+      }
+    }
+  }
+
+  private async primeScopeIndex(): Promise<void> {
+    if (!this.scopeFilter.isScoped()) {
+      this.scopePrimed = true
+      return
+    }
+    if (this.scopePriming) return this.scopePriming
+    const work = (async () => {
+      const endpoint = await this.options.getCoreEndpoint().catch(() => null)
+      if (!endpoint) return
+      await new Promise<void>((resolveDone) => {
+        const ws = new WebSocket(coreUrl(endpoint), { maxPayload: 8 * 1024 * 1024 })
+        const queries: Array<{ id: number; method: string; params: Record<string, unknown> }> = [
+          { id: 1, method: 'conversations.list', params: { includeArchived: true } },
+          { id: 2, method: 'discussions.list', params: {} },
+          { id: 3, method: 'tasks.list', params: {} },
+          { id: 4, method: 'worktrees.list', params: {} },
+          { id: 5, method: 'terminals.list', params: {} }
+        ]
+        const remaining = new Map(queries.map((q) => [q.id, q.method]))
+        let finished = false
+        const finish = () => {
+          if (finished) return
+          finished = true
+          clearTimeout(timer)
+          try { ws.close() } catch {}
+          resolveDone()
+        }
+        const timer = setTimeout(finish, 2500)
+        ws.on('open', () => {
+          for (const q of queries) {
+            ws.send(JSON.stringify({ jsonrpc: '2.0', id: q.id, method: q.method, params: q.params }))
+          }
+        })
+        ws.on('message', (raw) => {
+          try {
+            const msg = JSON.parse(typeof raw === 'string' ? raw : raw.toString('utf8')) as { id?: number; result?: unknown }
+            if (typeof msg.id === 'number' && remaining.has(msg.id)) {
+              const method = remaining.get(msg.id)!
+              remaining.delete(msg.id)
+              if (msg.result !== undefined) {
+                this.scopeFilter.filterResponse(method, msg.result)
+              }
+              if (remaining.size === 0) {
+                this.scopePrimed = true
+                finish()
+              }
+            }
+          } catch {}
+        })
+        ws.on('error', finish)
+        ws.on('close', finish)
+      })
+    })().finally(() => {
+      this.scopePriming = null
+    })
+    this.scopePriming = work
+    return work
   }
 
   private broadcastStatus(): void {
@@ -983,16 +1092,46 @@ export class LanCollabHost {
   }
 
   private async bridgeWebSocket(clientWs: WebSocket, collab: CollaboratorSession): Promise<void> {
+    // Attach message/close listeners synchronously before any await so frames sent immediately
+    // after the WebSocket handshake are never dropped while core endpoint or scope index initializes.
+    const earlyFrames: string[] = []
+    let readyHandler: ((text: string) => void) | null = null
+    let clientClosed = false
+    let alive = true
+
+    clientWs.on('pong', () => {
+      alive = true
+    })
+    clientWs.on('message', (data) => {
+      alive = true
+      const text = typeof data === 'string' ? data : data.toString('utf8')
+      if (readyHandler) {
+        readyHandler(text)
+      } else if (earlyFrames.length < 64) {
+        earlyFrames.push(text)
+      }
+    })
+    clientWs.on('close', () => {
+      clientClosed = true
+    })
+
     const endpoint = await this.options.getCoreEndpoint()
-    if (!endpoint) {
-      clientWs.close(1013, 'core starting')
+    if (!endpoint || clientClosed || clientWs.readyState !== WebSocket.OPEN) {
+      if (clientWs.readyState === WebSocket.OPEN || clientWs.readyState === WebSocket.CONNECTING) {
+        clientWs.close(1013, 'core starting')
+      }
       return
     }
 
+    if (this.scopeFilter.isScoped() && !this.scopePrimed) {
+      await this.primeScopeIndex()
+    }
+    if (clientClosed || clientWs.readyState !== WebSocket.OPEN) return
+
     const upstream = new WebSocket(coreUrl(endpoint), { maxPayload: 8 * 1024 * 1024 })
     const queuedToCore: string[] = []
+    const pendingMethods = new Map<number | string, string>()
     let upstreamOpen = false
-    let alive = true
 
     collab.sockets.add(clientWs)
     this.broadcastStatus()
@@ -1011,10 +1150,6 @@ export class LanCollabHost {
       } catch {}
     }, WS_HEARTBEAT_MS)
     heartbeat.unref?.()
-
-    clientWs.on('pong', () => {
-      alive = true
-    })
 
     const cleanup = () => {
       clearInterval(heartbeat)
@@ -1042,34 +1177,88 @@ export class LanCollabHost {
     })
 
     upstream.on('message', (data) => {
-      if (clientWs.readyState === WebSocket.OPEN) {
-        clientWs.send(typeof data === 'string' ? data : data.toString('utf8'))
+      if (clientWs.readyState !== WebSocket.OPEN) return
+      const text = typeof data === 'string' ? data : data.toString('utf8')
+      if (!this.scopeFilter.isScoped()) {
+        clientWs.send(text)
+        return
       }
+      try {
+        const msg = JSON.parse(text) as { id?: number | string; method?: string; params?: unknown; result?: unknown; error?: unknown }
+        if (msg && msg.id !== undefined && pendingMethods.has(msg.id)) {
+          const method = pendingMethods.get(msg.id)!
+          pendingMethods.delete(msg.id)
+          if (msg.error === undefined && msg.result !== undefined) {
+            const filtered = this.scopeFilter.filterResponse(method, msg.result)
+            if (filtered.forbidden) {
+              clientWs.send(JSON.stringify({
+                jsonrpc: '2.0',
+                id: msg.id,
+                error: {
+                  code: RPC_ERROR.rejected,
+                  message: LAN_PROJECT_FORBIDDEN_MSG,
+                  data: { reason: 'lan-project-forbidden' }
+                }
+              }))
+              return
+            }
+            clientWs.send(JSON.stringify({ ...msg, result: filtered.result }))
+            return
+          }
+          clientWs.send(text)
+          return
+        }
+        if (msg && typeof msg.method === 'string' && msg.id === undefined) {
+          if (!this.scopeFilter.shouldForwardEvent(msg.method, msg.params)) return
+        }
+      } catch {
+        // Non-JSON frame: forward unchanged
+      }
+      clientWs.send(text)
     })
 
     upstream.on('close', () => cleanup())
     upstream.on('error', () => cleanup())
 
-    clientWs.on('message', (data) => {
-      alive = true
-      const text = typeof data === 'string' ? data : data.toString('utf8')
-      if (this.config.access === 'readonly') {
-        try {
-          const parsed = JSON.parse(text) as { id?: number; method?: string }
-          if (parsed && typeof parsed.method === 'string' && !isReadOnlyRpcMethod(parsed.method)) {
+    readyHandler = (text: string) => {
+      let parsed: { id?: number | string; method?: string; params?: unknown } | null = null
+      try {
+        parsed = JSON.parse(text) as { id?: number | string; method?: string; params?: unknown }
+      } catch {}
+
+      if (parsed && typeof parsed.method === 'string') {
+        if (this.config.access === 'readonly' && !isReadOnlyRpcMethod(parsed.method)) {
+          const errFrame = JSON.stringify({
+            jsonrpc: '2.0',
+            id: parsed.id ?? null,
+            error: {
+              code: RPC_ERROR.rejected,
+              message: '主机已将局域网协作设为「仅查看」模式，如需发消息或修改任务请让主机切换为「完全协同」。',
+              data: { reason: 'lan-readonly' }
+            }
+          })
+          if (clientWs.readyState === WebSocket.OPEN) clientWs.send(errFrame)
+          return
+        }
+        if (this.scopeFilter.isScoped()) {
+          const denied = this.scopeFilter.checkRequest(parsed.method, parsed.params)
+          if (denied) {
             const errFrame = JSON.stringify({
               jsonrpc: '2.0',
-              id: typeof parsed.id === 'number' ? parsed.id : null,
+              id: parsed.id ?? null,
               error: {
                 code: RPC_ERROR.rejected,
-                message: '主机已将局域网协作设为「仅查看」模式，如需发消息或修改任务请让主机切换为「完全协同」。',
-                data: { reason: 'lan-readonly' }
+                message: denied,
+                data: { reason: 'lan-project-forbidden' }
               }
             })
             if (clientWs.readyState === WebSocket.OPEN) clientWs.send(errFrame)
             return
           }
-        } catch {}
+        }
+        if (parsed.id !== undefined) {
+          pendingMethods.set(parsed.id, parsed.method)
+        }
       }
 
       const outgoing = this.config.tagSenderName ? annotateSenderFrame(text, collab.name) : text
@@ -1078,7 +1267,11 @@ export class LanCollabHost {
       } else if (queuedToCore.length < 64) {
         queuedToCore.push(outgoing)
       }
-    })
+    }
+
+    while (earlyFrames.length > 0) {
+      readyHandler(earlyFrames.shift()!)
+    }
 
     clientWs.on('close', () => cleanup())
     clientWs.on('error', () => cleanup())
@@ -1225,6 +1418,14 @@ export class LanCollabHost {
       }
       try {
         const real = await realpath(normalizedPath)
+        if (this.scopeFilter.isScoped()) {
+          if (!this.scopePrimed) await this.primeScopeIndex()
+          if (!this.scopeFilter.isPathAllowed(real)) {
+            res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' })
+            res.end(LAN_PROJECT_FORBIDDEN_MSG)
+            return
+          }
+        }
         const info = await stat(real)
         if (!info.isFile() || info.size > 32 * 1024 * 1024) {
           res.writeHead(404)
@@ -1457,6 +1658,9 @@ export class LanCollabRemoteClient {
       remoteHost: this.active.hostPort,
       hostName: this.active.hostName,
       preferredIp: null,
+      projectScope: 'selected',
+      allowedProjects: [],
+      allowedProjectNames: [],
       hostFocus: null,
       savedNickname: this.savedNickname,
       discoveredPeers,

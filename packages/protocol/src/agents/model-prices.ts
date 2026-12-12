@@ -20,6 +20,7 @@ export const CLAUDE_PRICES: readonly ModelPrice[] = [
 ]
 
 const CODEX_RATES = [
+  ['gpt-6.3-astra', 10, 50, 1], ['gpt-6.2-astra', 10, 50, 1], ['gpt-6.2-sol', 2, 10, 0.1],
   ['gpt-6.1-sol', 2, 10, 0.1], ['gpt-6-sol', 2, 10, 0.2], ['gpt-6-astra', 10, 50, 1],
   ['gpt-6-luna', 0.1, 0.5, 0.01], ['gpt-5.6-sol', 4, 20, 0.4], ['gpt-5.6-luna', 0.2, 1.2, 0.02]
 ] as const

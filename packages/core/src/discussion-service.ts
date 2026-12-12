@@ -19,9 +19,11 @@ import {
   DiscussionMemberFields,
   DiscussionPost,
   hasDiscussionAttachments,
+  isPreviewTool,
   isWarRoom,
   MAX_CHAT_IMAGES,
   PLAN_TOOLS,
+  previewRequest,
   researchRound,
   reviewRound,
   stepwise,
@@ -31,7 +33,8 @@ import {
   type DiscussionAction,
   type DiscussionMember,
   type DiscussionMemberStatus,
-  type DiscussionPostKind
+  type DiscussionPostKind,
+  type DiscussionPostPreview
 } from '@antumi/protocol'
 import type { AttachmentStore } from './attachment-store'
 import { FREED_ATTACHMENT_GRACE_MS, type AttachmentSweeper } from './attachment-sweep'
@@ -172,6 +175,7 @@ export class DiscussionService {
   private readonly activities = new Map<string, string | null>()
   private readonly queuedWarroomFollowUps = new Map<string, Map<string, DiscussionPost>>()
   private readonly liveDrafts = new Map<string, { postId: string; chunks: Map<string, string>; lastPushedAt: number }>()
+  private readonly livePreviews = new Map<string, { postId: string; items: Map<string, DiscussionPostPreview> }>()
   private readonly needsFreshPrompt = new Set<string>()
   // O(1) hot-path caches so streaming observe() does zero SQL/Zod work per token.
   private readonly convToMember = new Map<string, { discussionId: string; memberId: string } | null>()
@@ -192,6 +196,16 @@ export class DiscussionService {
       auto_relay INTEGER NOT NULL DEFAULT 1,
       relay_count INTEGER NOT NULL DEFAULT 0
     )`)
+    // Warm up pending-post memory index after restart so live streaming works immediately.
+    try {
+      const pendingRows = this.db.prepare(`${POST_SELECT} WHERE state = 'pending' AND member_id IS NOT NULL ORDER BY sequence ASC`).all()
+      for (const row of pendingRows) {
+        const parsed = this.parsePost(row)
+        if (parsed.memberId) this.activePending.set(parsed.memberId, publicPost(parsed))
+      }
+    } catch {
+      // Table may not exist yet on fresh DB before migration.
+    }
   }
 
   private warroomState(id: string): { autoRelay: boolean; relayCount: number } {
@@ -519,6 +533,12 @@ export class DiscussionService {
         if (!(error instanceof Rejection && error.reason === 'conversation-not-found')) throw error
       })
       this.statuses.delete(memberId)
+      this.activities.delete(memberId)
+      this.lastActivityAt.delete(memberId)
+      this.liveDrafts.delete(memberId)
+      this.livePreviews.delete(memberId)
+      this.activePending.delete(memberId)
+      this.convToMember.delete(member.conversationId)
       this.notice(id, discussion.round, `${member.name} 离开了讨论。`)
       return this.announce(id)
     })
@@ -594,7 +614,14 @@ export class DiscussionService {
           if (!(error instanceof Rejection && error.reason === 'conversation-not-found')) throw error
         })
         this.statuses.delete(member.id)
+        this.activities.delete(member.id)
+        this.lastActivityAt.delete(member.id)
+        this.liveDrafts.delete(member.id)
+        this.livePreviews.delete(member.id)
+        this.activePending.delete(member.id)
+        this.convToMember.delete(member.conversationId)
       }
+      this.queuedWarroomFollowUps.delete(id)
       this.transaction(() => {
         this.db.prepare('DELETE FROM discussion_posts WHERE discussion_id = ?').run(id)
         this.db.prepare('DELETE FROM discussion_members WHERE discussion_id = ?').run(id)
@@ -642,9 +669,39 @@ export class DiscussionService {
           }
         }
 
+        // Collect show_preview tool outputs emitted during this member turn so group posts render inline cards.
+        let previewAdded = false
+        for (const item of items) {
+          if (item.kind !== 'tool' || !isPreviewTool(item.name) || item.status === 'denied' || item.status === 'failed') continue
+          const req = previewRequest(item.input, item.title)
+          if (req.files.length === 0) continue
+          let bag = this.livePreviews.get(ref.memberId)
+          if (!bag || bag.postId !== pendingPost.id) {
+            bag = { postId: pendingPost.id, items: new Map() }
+            this.livePreviews.set(ref.memberId, bag)
+          }
+          for (const file of req.files) {
+            if (!file.path) continue
+            const prev = bag.items.get(file.path)
+            const nextEntry: DiscussionPostPreview = {
+              conversationId,
+              path: file.path,
+              title: file.title ?? req.title ?? prev?.title ?? null,
+              ...(item.images?.length ? { images: item.images } : prev?.images ? { images: prev.images } : {})
+            }
+            if (!prev || prev.title !== nextEntry.title || (nextEntry.images?.length ?? 0) !== (prev.images?.length ?? 0)) {
+              bag.items.set(file.path, nextEntry)
+              previewAdded = true
+            }
+          }
+        }
+
         // Stream assistant markdown draft live into the pending group bubble (throttled, in-memory only).
         const assistantItems = items.filter((item): item is Extract<ChatItem, { kind: 'assistant' }> => item.kind === 'assistant' && Boolean(item.text))
-        if (assistantItems.length > 0) {
+        const livePreviewList = this.livePreviews.get(ref.memberId)?.postId === pendingPost.id
+          ? [...this.livePreviews.get(ref.memberId)!.items.values()]
+          : undefined
+        if (assistantItems.length > 0 || previewAdded) {
           let draft = this.liveDrafts.get(ref.memberId)
           if (!draft || draft.postId !== pendingPost.id) {
             draft = { postId: pendingPost.id, chunks: new Map(), lastPushedAt: 0 }
@@ -652,11 +709,16 @@ export class DiscussionService {
           }
           for (const item of assistantItems) draft.chunks.set(item.id, item.text)
           const finishedChunk = assistantItems.some((item) => !item.streaming)
-          if (finishedChunk || now - draft.lastPushedAt >= STREAM_BROADCAST_MS) {
+          if (previewAdded || finishedChunk || now - draft.lastPushedAt >= STREAM_BROADCAST_MS) {
             draft.lastPushedAt = now
             const liveText = [...draft.chunks.values()].filter(Boolean).join('\n\n')
-            if (liveText) {
-              this.announcePosts(ref.discussionId, [{ ...pendingPost, text: liveText, updatedAt: now }])
+            if (liveText || (livePreviewList && livePreviewList.length > 0)) {
+              this.announcePosts(ref.discussionId, [{
+                ...pendingPost,
+                text: liveText,
+                ...(livePreviewList && livePreviewList.length > 0 ? { previews: livePreviewList } : {}),
+                updatedAt: now
+              }])
             }
           }
         }
@@ -938,9 +1000,21 @@ export class DiscussionService {
     this.activities.delete(member.id)
     this.lastActivityAt.delete(member.id)
     this.liveDrafts.delete(member.id)
+    const collectedPreviews = this.livePreviews.get(member.id)?.postId === post.id
+      ? [...this.livePreviews.get(member.id)!.items.values()]
+      : []
+    this.livePreviews.delete(member.id)
     this.activePending.delete(member.id)
     this.settle(post.id, member.conversationId, state === 'completed' ? null : error ?? state)
     const discussion = this.get(post.discussionId)
+    // Persist any inline previews emitted during this turn (works across all discussion formats).
+    if (collectedPreviews.length > 0) {
+      const existing = this.db.prepare('SELECT attachments FROM discussion_posts WHERE id = ?').get(post.id)
+      const parsed = existing?.attachments ? JSON.parse(String(existing.attachments)) as Record<string, unknown> : {}
+      this.db.prepare('UPDATE discussion_posts SET attachments = ?, updated_at = ? WHERE id = ?')
+        .run(JSON.stringify({ ...parsed, previews: collectedPreviews }), this.now(), post.id)
+      this.announcePosts(post.discussionId, [this.postOf(post.discussionId, post.id)])
+    }
     // Auto-compact member context even if a long turn was interrupted/failed so bloated sessions never linger.
     if (isWarRoom(discussion.format) && this.deps.conversations.contextNeedsCompact?.(member.conversationId).needed && this.deps.conversations.compactContext) {
       const res = await this.deps.conversations.compactContext(member.conversationId, 'auto', true).catch(() => null)

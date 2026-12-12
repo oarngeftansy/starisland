@@ -158,6 +158,14 @@ export type Discussion = z.infer<typeof Discussion>
 export const DiscussionPostKind = z.enum(['opening', 'rebuttal', 'reply', 'summary', 'user', 'notice'])
 export type DiscussionPostKind = z.infer<typeof DiscussionPostKind>
 
+export const DiscussionPostPreview = z.object({
+  conversationId: z.string().uuid(),
+  path: z.string().min(1),
+  title: z.string().nullable().optional(),
+  images: z.array(ChatImage).optional()
+})
+export type DiscussionPostPreview = z.infer<typeof DiscussionPostPreview>
+
 export const DiscussionPost = z.object({
   id: z.string().uuid(),
   discussionId: z.string().uuid(),
@@ -169,6 +177,8 @@ export const DiscussionPost = z.object({
   text: z.string(),
   images: z.array(ChatImage).optional(),
   files: z.array(DiscussionTextFile).optional(),
+  // Inline HTML/image previews emitted via show_preview during this member turn.
+  previews: z.array(DiscussionPostPreview).optional(),
   // Workspace files touched when this war-room turn finished (relative paths from git status).
   changedFiles: z.array(z.string()).optional(),
   // The members a user's post names, who alone answer it.

@@ -518,8 +518,10 @@ describe('DiscussionService', () => {
     expect(first).toContain('speaker="Ann" round="1"')
     expect(first).toContain('speaker="Bob" round="2"')
     expect(kinds(discussions.posts(discussion.id)).slice(-5)).toEqual(['3:rebuttal:done', '3:rebuttal:done', '3:rebuttal:done', '3:rebuttal:done', '3:summary:done'])
-    await discussions.addMember(discussion.id, { agent: 'claude', name: 'Eve' })
-    await expect(discussions.addMember(discussion.id, { agent: 'claude', name: 'Fay' })).rejects.toMatchObject({ reason: 'discussion-member-full' })
+    for (const extra of ['Eve', 'Fay', 'Gus', 'Hana', 'Ivan', 'Jude']) {
+      await discussions.addMember(discussion.id, { agent: 'claude', name: extra })
+    }
+    await expect(discussions.addMember(discussion.id, { agent: 'claude', name: 'Kira' })).rejects.toMatchObject({ reason: 'discussion-member-full' })
   })
 
   it('keeps each member on its selected model provider when it starts or joins', async () => {

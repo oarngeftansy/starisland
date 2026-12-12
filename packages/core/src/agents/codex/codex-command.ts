@@ -1,9 +1,45 @@
+import { existsSync, readdirSync, statSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { RESERVED_MCP_SERVER_NAME } from '@antumi/protocol'
 import type { AgentCommand, AgentMcpServer } from '../../agent-command'
 import { startNote } from '../../agent-prompt'
 import type { AgentLaunch } from '../agent-adapter'
 import { codexProviderLaunch } from './codex-provider'
 import { lockedCodexCommand } from './codex-lockdown'
+
+let cachedCodexBinary: { value: string; expiresAt: number } | null = null
+
+// On Windows, OpenAI Codex Desktop auto-updates a newer native codex.exe under
+// %LOCALAPPDATA%\OpenAI\Codex\bin\<hash>\codex.exe while global npm `codex` often lags behind.
+// Prefer the newest desktop-managed binary when present so latest models (e.g. gpt-6.3-astra) stay available.
+export function resolveCodexBinary(): string {
+  if (process.env.VITEST || process.env.NODE_ENV === 'test' || process.platform !== 'win32') return 'codex'
+  const now = Date.now()
+  if (cachedCodexBinary && now < cachedCodexBinary.expiresAt) return cachedCodexBinary.value
+  let picked = 'codex'
+  try {
+    const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local')
+    const binRoot = path.join(localAppData, 'OpenAI', 'Codex', 'bin')
+    if (existsSync(binRoot)) {
+      let newestMtime = -1
+      for (const entry of readdirSync(binRoot, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue
+        const candidate = path.join(binRoot, entry.name, 'codex.exe')
+        if (!existsSync(candidate)) continue
+        const mtime = statSync(candidate).mtimeMs
+        if (mtime > newestMtime) {
+          newestMtime = mtime
+          picked = candidate
+        }
+      }
+    }
+  } catch {
+    picked = 'codex'
+  }
+  cachedCodexBinary = { value: picked, expiresAt: now + 60_000 }
+  return picked
+}
 
 // The ChatGPT app's own browser, which its unified-computer-use plugin gives every Codex as the
 // cua_repl MCP server: beside Starisland's browser tools Codex reached for it first, and its policy,
@@ -39,7 +75,7 @@ export function codexCommand(launch: AgentLaunch): AgentCommand {
   const onProvider = provider ? codexProviderLaunch(provider, preferred?.model) : null
   // A provider is reached with a key, not an account: it takes the place of one.
   const env = onProvider ? onProvider.env : account?.env
-  return { command: 'codex', ...(env ? { env } : {}), args: [
+  return { command: resolveCodexBinary(), ...(env ? { env } : {}), args: [
     'app-server',
     ...(mcp ? ['-c', `mcp_servers.${RESERVED_MCP_SERVER_NAME}.command=${JSON.stringify(mcp.command)}`, '-c', `mcp_servers.${RESERVED_MCP_SERVER_NAME}.args=${JSON.stringify(mcp.args)}`, ...(mcp.env ? ['-c', `mcp_servers.${RESERVED_MCP_SERVER_NAME}.env=${tomlTable(mcp.env)}`] : []), ...HIDDEN_CODEX_BROWSERS] : []),
     ...userMcp.flatMap((server) => ['-c', `mcp_servers.${server.name}=${codexServer(server)}`]),

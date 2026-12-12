@@ -3,6 +3,9 @@ import { z } from 'zod'
 export const LanCollabAccess = z.enum(['collaborate', 'readonly'])
 export type LanCollabAccess = z.infer<typeof LanCollabAccess>
 
+export const LanProjectScope = z.enum(['selected', 'all'])
+export type LanProjectScope = z.infer<typeof LanProjectScope>
+
 export const LanFocusTarget = z.object({
   kind: z.enum(['task', 'conversation', 'discussion']),
   id: z.string(),
@@ -47,7 +50,9 @@ export const LanCollabUpdate = z.object({
   tagSenderName: z.boolean().optional(),
   regeneratePin: z.boolean().optional(),
   preferredIp: z.string().nullable().optional(),
-  roomName: z.string().trim().min(1).max(32).optional()
+  roomName: z.string().trim().min(1).max(32).optional(),
+  projectScope: LanProjectScope.optional(),
+  allowedProjects: z.array(z.string().trim().min(1).max(4096)).max(100).optional()
 })
 export type LanCollabUpdate = z.infer<typeof LanCollabUpdate>
 
@@ -88,6 +93,9 @@ export const LanCollabStatus = z.object({
   savedNickname: z.string().default(''),
   hostName: z.string().default(''),
   preferredIp: z.string().nullable().default(null),
+  projectScope: LanProjectScope.default('selected'),
+  allowedProjects: z.array(z.string()).default([]),
+  allowedProjectNames: z.array(z.string()).default([]),
   hostFocus: LanFocusTarget.nullable().default(null),
   discoveredPeers: z.array(LanDiscoveredPeer).default([]),
   recentHosts: z.array(LanRecentHost).default([]),
