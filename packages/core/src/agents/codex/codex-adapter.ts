@@ -5,7 +5,7 @@ import { codexWarmupArgs } from './codex-warmup'
 import type { AgentAdapter } from '../agent-adapter'
 import { CODEX_MODES, CodexAppServer } from './codex-app-server'
 import { codexAccounts, codexDefaultHome } from './codex-account'
-import { codexCommand, resolveCodexBinary } from './codex-command'
+import { codexCommand, detectCodex, resolveCodexBinary } from './codex-command'
 import { prepareCodexLockdown } from './codex-lockdown'
 import { codexProviderModels } from './codex-provider'
 import { codexTranscripts } from './codex-transcripts'
@@ -18,6 +18,7 @@ export const codex: AgentAdapter = {
   maintenance: { packageName: '@openai/codex', brew: { name: 'codex', cask: true }, native: { roots: { darwin: ['.local/share/codex', '.codex/packages/standalone'], linux: ['.local/share/codex', '.codex/packages/standalone'], win32: ['AppData/Local/OpenAI/Codex'] }, args: ['update'], latestUrl: 'https://api.github.com/repos/openai/codex/releases/latest', tagPrefix: 'rust-v' } },
   createDriver: (stageId, options) => new CodexAppServer(stageId, options),
   discoversCommands: true,
+  detect: detectCodex,
   command: codexCommand,
   launch: {
     mcp: (server) => server,

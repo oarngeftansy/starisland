@@ -1,44 +1,96 @@
+import { execFile } from 'node:child_process'
 import { existsSync, readdirSync, statSync } from 'node:fs'
+import { access, constants } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { promisify } from 'node:util'
 import { RESERVED_MCP_SERVER_NAME } from '@antumi/protocol'
+import { launchFile, nodeLaunchHost } from '@antumi/protocol/node'
 import type { AgentCommand, AgentMcpServer } from '../../agent-command'
 import { startNote } from '../../agent-prompt'
-import type { AgentLaunch } from '../agent-adapter'
+import type { AgentDetection, AgentLaunch } from '../agent-adapter'
 import { codexProviderLaunch } from './codex-provider'
 import { lockedCodexCommand } from './codex-lockdown'
 
+const execFileAsync = promisify(execFile)
+const WINDOWS_EXTENSIONS = ['.exe', '.cmd', '.bat', '.ps1']
+
 let cachedCodexBinary: { value: string; expiresAt: number } | null = null
 
+export function findCodexDesktopBinary(platform: NodeJS.Platform = process.platform): string | null {
+  if (process.env.VITEST || process.env.NODE_ENV === 'test' || platform !== 'win32') return null
+  try {
+    const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local')
+    const binRoot = path.join(localAppData, 'OpenAI', 'Codex', 'bin')
+    if (!existsSync(binRoot)) return null
+    let newestMtime = -1
+    let picked: string | null = null
+    for (const entry of readdirSync(binRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue
+      const candidate = path.join(binRoot, entry.name, 'codex.exe')
+      if (!existsSync(candidate)) continue
+      const mtime = statSync(candidate).mtimeMs
+      if (mtime > newestMtime) {
+        newestMtime = mtime
+        picked = candidate
+      }
+    }
+    return picked
+  } catch {
+    return null
+  }
+}
+
 // On Windows, OpenAI Codex Desktop auto-updates a newer native codex.exe under
-// %LOCALAPPDATA%\OpenAI\Codex\bin\<hash>\codex.exe while global npm `codex` often lags behind.
+// %LOCALAPPDATA%\OpenAI\Codex\bin\<hash>\codex.exe while global npm `codex` often lags behind or is absent.
 // Prefer the newest desktop-managed binary when present so latest models (e.g. gpt-6.3-astra) stay available.
 export function resolveCodexBinary(): string {
   if (process.env.VITEST || process.env.NODE_ENV === 'test' || process.platform !== 'win32') return 'codex'
   const now = Date.now()
-  if (cachedCodexBinary && now < cachedCodexBinary.expiresAt) return cachedCodexBinary.value
-  let picked = 'codex'
-  try {
-    const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local')
-    const binRoot = path.join(localAppData, 'OpenAI', 'Codex', 'bin')
-    if (existsSync(binRoot)) {
-      let newestMtime = -1
-      for (const entry of readdirSync(binRoot, { withFileTypes: true })) {
-        if (!entry.isDirectory()) continue
-        const candidate = path.join(binRoot, entry.name, 'codex.exe')
-        if (!existsSync(candidate)) continue
-        const mtime = statSync(candidate).mtimeMs
-        if (mtime > newestMtime) {
-          newestMtime = mtime
-          picked = candidate
-        }
-      }
-    }
-  } catch {
-    picked = 'codex'
+  if (cachedCodexBinary && now < cachedCodexBinary.expiresAt && (cachedCodexBinary.value === 'codex' || existsSync(cachedCodexBinary.value))) {
+    return cachedCodexBinary.value
   }
+  const picked = findCodexDesktopBinary('win32') ?? 'codex'
   cachedCodexBinary = { value: picked, expiresAt: now + 60_000 }
   return picked
+}
+
+async function findCodexOnPath(pathEnv: string, platform: NodeJS.Platform): Promise<string | null> {
+  const names = platform === 'win32' ? WINDOWS_EXTENSIONS.map((ext) => `codex${ext}`) : ['codex']
+  for (const dir of pathEnv.split(path.delimiter).filter(Boolean)) {
+    for (const file of names) {
+      const candidate = path.join(dir, file)
+      const ok = await access(candidate, platform === 'win32' ? constants.F_OK : constants.X_OK).then(() => true, () => false)
+      if (ok) return candidate
+    }
+  }
+  return null
+}
+
+// Environment detection hook: recognize Windows Codex Desktop's auto-updated native binary even when
+// global npm `codex` is not on PATH, falling back to PATH discovery on all platforms.
+export async function detectCodex(pathEnv: string, platform: NodeJS.Platform): Promise<AgentDetection> {
+  const found = findCodexDesktopBinary(platform) ?? await findCodexOnPath(pathEnv, platform)
+  if (!found) return { status: 'missing', version: null, path: null, signedIn: null }
+  if (platform === 'win32' && /\.ps1$/i.test(found)) {
+    return { status: 'unknown', version: null, path: found, signedIn: null, problem: 'probe-failed' }
+  }
+  try {
+    const launch = launchFile(found, ['--version'], process.env, { ...nodeLaunchHost, platform })
+    const pending = execFileAsync(launch.file, launch.args, { env: launch.env, timeout: 5_000, windowsHide: true })
+    pending.child.stdin?.end()
+    const { stdout, stderr } = await pending
+    const version = /\d+\.\d+\.\d+/.exec(`${stdout}\n${stderr}`)?.[0] ?? null
+    return {
+      status: version === null ? 'unknown' : 'ok',
+      version,
+      path: found,
+      signedIn: null,
+      ...(version === null ? { problem: 'probe-failed' as const } : {})
+    }
+  } catch {
+    return { status: 'unknown', version: null, path: found, signedIn: null, problem: 'probe-failed' }
+  }
 }
 
 // The ChatGPT app's own browser, which its unified-computer-use plugin gives every Codex as the
